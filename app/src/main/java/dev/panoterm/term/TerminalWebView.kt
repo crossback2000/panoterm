@@ -24,7 +24,10 @@ data class TermTable(val header: Boolean, val rows: List<List<String>>)
 data class SearchHit(val count: Int, val index: Int)
 
 /** Claude Code approval prompt detected on screen. */
-data class ApprovalPrompt(val question: String, val options: List<Pair<String, String>>)
+data class ApprovalPrompt(val question: String, val options: List<Pair<String, String>>) {
+    /** Identifies this prompt: an answer from a notification is sent only while it is still on screen. */
+    val key: String get() = (question + "\u0000" + options.joinToString("\u0000") { "${it.first}.${it.second}" }).hashCode().toString(16)
+}
 
 /**
  * Renders the terminal with xterm.js. Never takes focus: keyboard input goes

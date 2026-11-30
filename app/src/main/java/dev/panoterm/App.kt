@@ -20,6 +20,7 @@ class App : Application() {
     lateinit var tailscale: TailscaleManager
     lateinit var sessions: SessionManager
     lateinit var snippets: dev.panoterm.data.Snippets
+    lateinit var drafts: dev.panoterm.data.Drafts
     lateinit var updates: dev.panoterm.net.UpdateChecker
 
     /** True while any activity is started (visible). */
@@ -38,6 +39,7 @@ class App : Application() {
         knownHosts = KnownHosts(File(filesDir, "known_hosts"))
         settings = Settings(this)
         snippets = dev.panoterm.data.Snippets(this)
+        drafts = dev.panoterm.data.Drafts(this)
         updates = dev.panoterm.net.UpdateChecker(this)
         tailscale = TailscaleManager(this)
         sessions = SessionManager(this)
