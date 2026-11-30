@@ -11,4 +11,11 @@
     <issue id="ObsoleteSdkInt">
         <ignore path="src/main/res/mipmap-anydpi-v26" />
     </issue>
+
+    <!-- "A newer version is available" checks look the latest releases up online, so CI fails
+         the day a new Gradle, AGP or library ships, without any change here. Dependabot opens
+         the update PRs instead. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
 </lint>
