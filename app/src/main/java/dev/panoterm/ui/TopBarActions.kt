@@ -32,6 +32,7 @@ val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
     TopAction("lens", "▦", str(R.string.top_lens)),
     TopAction("reader", "📖", str(R.string.top_reader)),
     TopAction("search", "🔍", str(R.string.top_search)),
+    TopAction("compose", "✎", str(R.string.top_compose)),
     TopAction("palette", "⚡", str(R.string.top_palette)),
     TopAction("image", "🖼", str(R.string.top_image)),
     TopAction("files", "📁", str(R.string.top_files)),
@@ -44,7 +45,7 @@ val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
     TopAction("close", "✕", str(R.string.top_close)),
 )
 
-val DEFAULT_TOP_IDS = listOf("width", "lens", "files", "palette")
+val DEFAULT_TOP_IDS = listOf("width", "lens", "files", "compose", "palette")
 
 fun topActionsFor(ids: List<String>): List<TopAction> {
     val byId = ALL_TOP_ACTIONS.associateBy { it.id }

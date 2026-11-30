@@ -370,4 +370,21 @@
     <plurals name="count_keys">
         <item quantity="other">키 %1$d개</item>
     </plurals>
+    <string name="settings_notify_actions">알림에서 답하기</string>
+    <string name="settings_notify_actions_sub">알림에 승인 선택지(1, 2, Esc)와 답장 칸을 보여줘요. 잠금이 풀린 상태에서만 동작해요</string>
+    <string name="notify_reply">답장</string>
+    <string name="notify_reply_hint">보낼 프롬프트</string>
+    <string name="notify_prompt">승인을 기다리고 있어요</string>
+    <string name="notify_not_connected">보내지 못했어요. 세션이 연결돼 있지 않아요. 앱을 열어 다시 연결하세요.</string>
+    <string name="notify_prompt_gone">보내지 않았어요. 알림 뒤에 화면이 바뀌었어요. 앱에서 확인하세요.</string>
+    <string name="notify_prompt_open">보내지 않았어요. 승인 선택지가 떠 있어요. 먼저 선택해 주세요.</string>
+    <string name="top_compose">프롬프트 작성</string>
+    <string name="composer_title">프롬프트 작성</string>
+    <string name="composer_hint">여러 줄로 써도 돼요. Enter는 줄바꿈이에요.</string>
+    <string name="composer_note">보내지 않은 글은 이 호스트의 초안으로 남아요. 하드웨어 키보드에서는 Ctrl+Enter로 보내요.</string>
+    <string name="composer_send">보내기</string>
+    <string name="composer_insert">입력만</string>
+    <string name="composer_clear">지우기</string>
+    <string name="composer_history">최근 기록</string>
+    <string name="composer_history_hide">기록 닫기</string>
 </resources>

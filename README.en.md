@@ -47,7 +47,9 @@ No ads, payments, accounts, cloud sync or usage analytics. All data stays on the
 
 - **Approval buttons**: when a prompt such as "Do you want to proceed?" appears, large buttons (1 / 2 / 3 / Esc) are shown.
 - **Activity tabs**: each session and tmux window shows working (blue), waiting for input or approval (orange) or idle (green); tap to switch.
-- **Notifications**: an Android notification when the agent waits for input while you are in another app (Claude Code hook or terminal bell).
+- **Notifications**: an Android notification when the agent waits for input while you are in another app (Claude Code hook, terminal bell, or an approval prompt on screen).
+- **Answer from notifications**: when an approval prompt is open, pick a choice with the notification's buttons (1 / 2 / 3 or Esc); otherwise send a prompt from its reply box. Works only on an unlocked phone, and nothing is sent if the screen changed after the notification.
+- **Write prompt** (`✎`): write and edit a long, multi-line prompt in a normal text box, then send it in one go. Unsent text stays as the host's draft; sent prompts can be reused from the recent list (30).
 - **Autocomplete**: suggests `/` commands in the Claude prompt, custom commands (`~/.claude/commands`), skills, `@` files and `cd` paths in the shell. Server lookups run on a separate SSH channel and never mix with terminal input.
 - **Command palette** (`⚡`): sends commands such as `/compact`, `/clear` or `claude --continue` in one tap. The list is editable.
 - **File browser** (`📁`): an SFTP browser that opens in the terminal's current folder, with a syntax-highlighted viewer and a simple editor. It asks before overwriting a file that changed on the server, saves by atomic replace, and opens `.env` files with values masked.
@@ -170,6 +172,7 @@ Tuned for the Logitech K380. Lock Fn with Fn+Esc so F1–F12 work directly.
 | Ctrl+Shift+R | Reader mode |
 | Ctrl+Shift+W | Toggle wide view |
 | Ctrl+Shift+P | Command palette |
+| Ctrl+Shift+K | Write prompt (Ctrl+Enter sends from the composer) |
 | Ctrl+Shift+E | File browser (Ctrl+S saves while editing) |
 | Ctrl+Shift+S | Search output (Enter older match, Shift+Enter newer, Esc closes) |
 | Ctrl+Alt+= / − | Font size |

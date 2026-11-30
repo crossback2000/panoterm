@@ -377,4 +377,21 @@
         <item quantity="one">%1$d key</item>
         <item quantity="other">%1$d keys</item>
     </plurals>
+    <string name="settings_notify_actions">Answer from notifications</string>
+    <string name="settings_notify_actions_sub">Approval choices (1, 2, Esc) and a reply box on the notification. Works only on an unlocked phone</string>
+    <string name="notify_reply">Reply</string>
+    <string name="notify_reply_hint">Prompt to send</string>
+    <string name="notify_prompt">Waiting for your approval</string>
+    <string name="notify_not_connected">Not sent: the session isn\'t connected. Open the app to reconnect.</string>
+    <string name="notify_prompt_gone">Not sent: the screen changed since this notification. Check it in the app.</string>
+    <string name="notify_prompt_open">Not sent: an approval prompt is open. Choose an option first.</string>
+    <string name="top_compose">Write prompt</string>
+    <string name="composer_title">Write prompt</string>
+    <string name="composer_hint">Several lines are fine. Enter makes a new line.</string>
+    <string name="composer_note">Unsent text is kept as this host\'s draft. On a hardware keyboard, Ctrl+Enter sends.</string>
+    <string name="composer_send">Send</string>
+    <string name="composer_insert">Type only</string>
+    <string name="composer_clear">Clear</string>
+    <string name="composer_history">Recent</string>
+    <string name="composer_history_hide">Hide recent</string>
 </resources>

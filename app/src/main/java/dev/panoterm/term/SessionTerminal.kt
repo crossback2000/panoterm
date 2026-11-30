@@ -49,6 +49,7 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         override fun onPrompt(prompt: ApprovalPrompt?) {
             this@SessionTerminal.prompt = prompt
             session.activity.promptOnScreen = prompt != null
+            session.onPrompt(prompt)
             ui?.onPrompt(prompt)
         }
         override fun onTables(count: Int) { tables = count; ui?.onTables(count) }

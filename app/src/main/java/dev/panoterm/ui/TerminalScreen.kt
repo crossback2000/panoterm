@@ -109,6 +109,7 @@ fun TerminalScreen(
     var sessionMenu by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
+    var composerOpen by remember { mutableStateOf(false) }
     var filesOpen by remember { mutableStateOf(false) }
     var searchOpen by remember(session.id) { mutableStateOf(false) }
     var hasSelection by remember { mutableStateOf(false) }
@@ -223,6 +224,7 @@ fun TerminalScreen(
             "lens" -> openLens()
             "reader" -> overlay = Overlay.READER
             "palette" -> paletteOpen = true
+            "compose" -> composerOpen = true
             "image" -> imagePickerLaunch()
             "ports" -> portsOpen = true
             "files" -> filesOpen = true
@@ -247,6 +249,7 @@ fun TerminalScreen(
             cs && e.keyCode == KeyEvent.KEYCODE_R -> { overlay = Overlay.READER; true }
             cs && e.keyCode == KeyEvent.KEYCODE_W -> { cycleWidth(); true }
             cs && e.keyCode == KeyEvent.KEYCODE_P -> { paletteOpen = true; true }
+            cs && e.keyCode == KeyEvent.KEYCODE_K -> { composerOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_E -> { filesOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_S -> { searchOpen = true; true }
             ca && (e.keyCode == KeyEvent.KEYCODE_EQUALS || e.keyCode == KeyEvent.KEYCODE_PLUS || e.keyCode == KeyEvent.KEYCODE_NUMPAD_ADD) -> { changeFont(+1); true }
@@ -575,8 +578,15 @@ fun TerminalScreen(
         CommandPalette(snippets, onDismiss = { paletteOpen = false }) { s ->
             paletteOpen = false
             input.settle()
-            session.paste(s.text)
-            if (s.submit) main.postDelayed({ session.send("\r") }, 60)
+            if (s.submit) session.submit(s.text) else session.paste(s.text)
+        }
+    }
+    if (composerOpen) {
+        ComposerDialog(app.drafts, session.host.id, onDismiss = { composerOpen = false }) { text, enter ->
+            composerOpen = false
+            input.settle()
+            // A long paste takes the program a moment to take in before Enter means "submit".
+            if (enter) session.submit(text, delayMs = 150) else session.paste(text)
         }
     }
 }

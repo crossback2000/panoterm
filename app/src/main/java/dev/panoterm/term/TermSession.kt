@@ -188,13 +188,41 @@ class TermSession(
     /** The terminal is gone (session closed): drop further output. */
     fun detach() = synchronized(lock) { sink = null }
 
+    /** The approval prompt on this session's screen (set by its terminal), or null. */
+    @Volatile var prompt: ApprovalPrompt? = null
+        private set
+    /** Title and text of the last notification, kept so buttons can be added to it later. */
+    @Volatile private var lastNote: Pair<String, String>? = null
+
+    private fun looking() = app.isForeground && app.visibleSessionId == id
+
     private fun notifyUser(title: String, body: String) {
         val now = System.currentTimeMillis()
         if (now - lastNotify < 4000) return
         // Only when the user is not already looking at this session.
-        if (app.isForeground && app.visibleSessionId == id) return
+        if (looking()) return
         lastNotify = now
-        Notifier.agent(app, id, title, body)
+        lastNote = title to body
+        Notifier.agent(app, id, title, body, prompt, actions = app.settings.current.notifyActions)
+    }
+
+    /**
+     * The terminal found an approval prompt on screen (or it went away). With notification
+     * actions on, the user gets its choices as buttons: added silently to a notification that is
+     * already showing (Claude Code's hook usually fires first), else as a new notification.
+     */
+    fun onPrompt(p: ApprovalPrompt?) {
+        val old = prompt
+        prompt = p
+        if (p?.key == old?.key || !app.settings.current.notifyActions || looking()) return
+        val showing = Notifier.isShowing(app, id)
+        when {
+            showing -> {
+                val (t, b) = lastNote ?: (host.title to (p?.question ?: str(R.string.notify_default)))
+                Notifier.agent(app, id, t, b, p, actions = true, silent = true)
+            }
+            p != null -> notifyUser(host.title, p.question.ifBlank { str(R.string.notify_prompt) })
+        }
     }
 
     // ---- input ----
@@ -211,6 +239,16 @@ class TermSession(
         val t = sanitizePaste(text)
         if (t.isEmpty()) return
         send(if (bracketedPaste) "\u001b[200~$t\u001b[201~" else t)
+    }
+
+    /**
+     * Types [text] as one paste and presses Enter. The Enter goes separately, a moment later, so
+     * a program that reads the paste as a whole (Claude Code) sees it as the submit key.
+     */
+    fun submit(text: String, delayMs: Long = 60) {
+        if (sanitizePaste(text).isEmpty()) return
+        paste(text)
+        main.postDelayed({ send("\r") }, delayMs)
     }
 
     /** Called whenever the terminal view reports its size. The first call starts the connection. */
