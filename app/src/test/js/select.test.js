@@ -103,3 +103,67 @@ test('block: none on a status row or plain shell output', () => {
   assert.equal(T.claudeBlock(chat, 11), null);
   assert.equal(T.claudeBlock(lines('$ ls\nfoo\n  bar'), 2), null);
 });
+
+// ---------- sentence / paragraph ----------
+
+// A Claude reply in a 40-column pane: Claude breaks full rows at spaces and indents them.
+const reply = lines(`
+● 첫 문장입니다. 두 번째 문장은 조금 더 길어서
+  다음 줄로 넘어갑니다! 버전 3.5도 있어요
+  - 목록 항목 하나. 둘째 문장
+  - 목록 항목 둘
+
+  새 문단입니다.`);
+
+test('sentence: spans Claude’s line breaks, ends at . ! ?', () => {
+  // "두" of 두 번째 (row 0) — after "● 첫 문장입니다. " (2+2*5+1+1 = 14 cols... measure)
+  const col = T.strWidth('● 첫 문장입니다. ');
+  const r = T.sentenceAt(reply, 0, col, 40);
+  assert.equal(r.text, '두 번째 문장은 조금 더 길어서 다음 줄로 넘어갑니다!');
+  assert.deepEqual(r.s, { row: 0, col: col });
+  assert.equal(r.e.row, 1);
+  assert.equal(r.e.col, T.strWidth('  다음 줄로 넘어갑니다!') - 1);
+});
+
+test('sentence: first sentence drops the ● mark; a decimal point does not end one', () => {
+  assert.equal(T.sentenceAt(reply, 0, 3, 40).text, '첫 문장입니다.');
+  const r = T.sentenceAt(reply, 1, T.strWidth('  다음 줄로 넘어갑니다! 버'), 40);
+  assert.equal(r.text, '버전 3.5도 있어요');
+});
+
+test('sentence: list item and end of paragraph', () => {
+  assert.equal(T.sentenceAt(reply, 2, 6, 40).text, '- 목록 항목 하나.');
+  assert.equal(T.sentenceAt(reply, 2, T.strWidth('  - 목록 항목 하나. 둘'), 40).text, '둘째 문장');
+  assert.equal(T.sentenceAt(reply, 4, 0, 40), null);
+});
+
+test('paragraph: stops at list items and blank rows, joins wrapped rows', () => {
+  const p = T.paragraphAt(reply, 1, 40);
+  assert.equal(p.text, '첫 문장입니다. 두 번째 문장은 조금 더 길어서 다음 줄로 넘어갑니다! 버전 3.5도 있어요');
+  assert.deepEqual(p.s, { row: 0, col: 2 });
+  assert.equal(p.e.row, 1);
+  assert.equal(T.paragraphAt(reply, 3, 40).text, '- 목록 항목 둘');
+  assert.equal(T.paragraphAt(reply, 5, 40).text, '새 문단입니다.');
+});
+
+test('paragraph: short rows keep their line breaks (code), terminal wraps join without space', () => {
+  const code = ['  if (a) {', '    b();', '  }'];
+  assert.equal(T.paragraphAt(code, 1, 40).text, 'if (a) {\nb();\n}');
+  const soft = ['abcdefghij', 'klm'];
+  assert.equal(T.paragraphAt(soft, 1, 10, [false, true]).text, 'abcdefghijklm');
+});
+
+test('message with cols: joins rows Claude broke to fit, keeps list and paragraph breaks', () => {
+  const rows = [
+    '● 첫 문장입니다. 두 번째 문장은 조금 더 길어서 화면',
+    '  폭을 넘어가니까 다음 줄로 이어집니다! 버전 3.5도',
+    '  있어요',
+    '  - 목록 항목 하나',
+    '  - 목록 항목 둘',
+    '',
+    '  새 문단입니다.',
+  ];
+  assert.equal(T.claudeBlock(rows, 3, 55).text,
+    '첫 문장입니다. 두 번째 문장은 조금 더 길어서 화면 폭을 넘어가니까 다음 줄로 이어집니다! 버전 3.5도 있어요\n' +
+    '- 목록 항목 하나\n- 목록 항목 둘\n\n새 문단입니다.');
+});

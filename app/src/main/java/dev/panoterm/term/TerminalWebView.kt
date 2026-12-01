@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
+import android.widget.Magnifier
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,7 +54,7 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
          * Selection changed. [dragging]: the finger is still extending it. [rect]: the selected
          * area in view pixels (visible part), for placing the copy/paste toolbar. [kind]: "input"
          * (Claude Code's input box), "block" (a Claude message) or "". [next]: the larger
-         * selection the toolbar can offer ("line", "block", "all") or "".
+         * selection the toolbar can offer ("sentence", "paragraph", "block", "all") or "".
          */
         fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String)
         /** Long-press on blank space at ([x], [y]) view pixels: offer paste. */
@@ -63,6 +64,21 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
     }
 
     private val main = Handler(Looper.getMainLooper())
+
+    // Loupe over the selection end being dragged (terminal text is small and under the finger).
+    // Created on first use: it needs the view to be attached.
+    private var magnifier: Magnifier? = null
+    private fun showMagnifier(x: Float, y: Float) {
+        if (destroyed || !isAttachedToWindow) return
+        val d = resources.displayMetrics.density
+        val m = magnifier ?: Magnifier.Builder(this)
+            .setSize((240 * d).toInt(), (64 * d).toInt())
+            .setInitialZoom(2f)
+            .setCornerRadius(12 * d)
+            .setDefaultSourceToMagnifierOffset(0, -(56 * d).toInt())
+            .build().also { magnifier = it }
+        m.show(x, y)
+    }
     private val pending = ByteArrayOutputStream()
     private var scheduled = false
     private var ready = false
@@ -170,6 +186,7 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        magnifier?.dismiss(); magnifier = null
         // A flush queued with postOnAnimation would wait until the view is shown again.
         if (scheduled) main.post { flush() }
     }
@@ -338,6 +355,16 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
             val rect = if (active) android.graphics.Rect((l * d).toInt(), (t * d).toInt(), (r * d).toInt(), (b * d).toInt()) else null
             main.post { cb.onSelection(active, dragging, rect, kind, next) }
         }
+
+        /** Show the loupe over ([x], [y]) CSS px (the selection end being dragged). */
+        @JavascriptInterface
+        fun magnify(x: Float, y: Float) {
+            val d = resources.displayMetrics.density
+            main.post { showMagnifier(x * d, y * d) }
+        }
+
+        @JavascriptInterface
+        fun magnifyEnd() = main.post { magnifier?.dismiss() }
 
         @JavascriptInterface
         fun onPasteMenu(x: Float, y: Float) {

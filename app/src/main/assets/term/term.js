@@ -52,6 +52,7 @@ function start() {
 
   const wrap = document.getElementById('wrap');
   const el = document.getElementById('t');
+  const hStart = document.getElementById('hs'), hEnd = document.getElementById('he');
   term.open(el);
 
   // Renderer (settings → 화면 그리기 방식):
@@ -219,6 +220,7 @@ function start() {
       sc.style.willChange = 'transform';
       sc.style.transform = px ? 'translate3d(0,' + (-px).toFixed(1) + 'px,0)' : '';
     }
+    if (term.hasSelection()) placeHandles();
   }
 
   // Scroll by n lines (n > 0 = towards newer output / down).
@@ -269,11 +271,14 @@ function start() {
   // xterm.js has no touch selection. Long-press selects the word under the finger (in Claude
   // Code's input box: everything typed there), dragging (without lifting) selects from that
   // word instead, and the edges auto-scroll. The toolbar's next step grows the selection:
-  // word → line → Claude message → everything.
+  // word → sentence → paragraph → Claude message → everything.
   const LONG_PRESS_MS = 380; // a bit under Android's 400 ms long-press, so hold-then-drag selects
   let sel = null, pressTimer = 0, pressPoint = null;
+  // A selection handle being dragged: { fixed: the other end (inclusive cell), dx, dy: finger
+  // offset from the middle of the moved end's cell, x, y: finger, timer: edge auto-scroll }.
+  let handleDrag = null;
   // What the selection means: { p: pressed cell, kind: 'input' | 'block' | '', level: 'word' |
-  // 'line' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
+  // 'sentence' | 'paragraph' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
   // cells, or null }. Null when there is no selection.
   let smart = null;
 
@@ -333,15 +338,16 @@ function start() {
   }
   function blockAt(row) {
     const w = rowsWindow(row, 1500, 500);
-    const r = PanoText.claudeBlock(w.rows, row - w.from);
+    const r = PanoText.claudeBlock(w.rows, row - w.from, term.cols);
     return r && { start: w.from + r.start, end: w.from + r.end, text: r.text };
   }
-  function logicalRows(row) {
-    const buf = term.buffer.active;
-    let s = row, e = row;
-    while (s > 0 && buf.getLine(s) && buf.getLine(s).isWrapped) s--;
-    while (buf.getLine(e + 1) && buf.getLine(e + 1).isWrapped) e++;
-    return { start: s, end: e };
+  // Sentence / paragraph around cell [p]: { s, e, text } in buffer cells, or null.
+  function flowAt(fn, p) {
+    const w = rowsWindow(p.row, 400, 400);
+    const wrapped = w.rows.map(function (_, j) { const l = term.buffer.active.getLine(w.from + j); return !!(l && l.isWrapped); });
+    const r = fn === PanoText.paragraphAt ? fn(w.rows, p.row - w.from, term.cols, wrapped)
+      : fn(w.rows, p.row - w.from, p.col, term.cols, wrapped);
+    return r && { s: { col: r.s.col, row: r.s.row + w.from }, e: { col: r.e.col, row: r.e.row + w.from }, text: r.text };
   }
 
   function beginSelect() {
@@ -386,6 +392,7 @@ function start() {
     if (before(p, sel.a)) selectRange(p, sel.b);
     else if (before(sel.b, p)) selectRange(sel.a, p);
     else selectRange(sel.a, sel.b);
+    magnifyCell(p);
   }
   window.selectAllText = function () {
     smart = { p: smart ? smart.p : null, kind: '', level: 'all', text: null };
@@ -393,8 +400,9 @@ function start() {
   };
   window.clearSelectionText = function () { smart = null; term.clearSelection(); };
 
-  // The next, larger selection the toolbar offers: { level, start, end, text } or null.
-  // Line and message only count when they hold more than what is selected now.
+  // The next, larger selection the toolbar offers: word → sentence → paragraph → Claude
+  // message → everything. { level, s, e, text } (cells, clean text) or null. A step only
+  // counts when it holds more than what is selected now.
   function squash(s) { return s.replace(/\s+/g, ''); }
   let nextCache = { key: '', val: null };
   function nextSelection() {
@@ -406,19 +414,26 @@ function start() {
     if (nextCache.key !== key) nextCache = { key: key, val: computeNext(pos) };
     return nextCache.val;
   }
+  const LEVELS = ['word', 'sentence', 'paragraph', 'block', 'all'];
   function computeNext(pos) {
-    const top = pos.start.y;
-    const bottom = pos.end.x === 0 && pos.end.y > pos.start.y ? pos.end.y - 1 : pos.end.y;
-    const cur = squash(term.getSelection());
+    const ends = selEnds();
+    const cur = squash(smart.text != null ? smart.text : term.getSelection());
+    const from = LEVELS.indexOf(smart.level); // 'custom' → -1: every step is a candidate
     const cands = [];
-    if (smart.p) {
-      const l = logicalRows(smart.p.row);
-      cands.push({ level: 'line', start: l.start, end: l.end, text: null });
-      const b = blockAt(smart.p.row);
-      if (b) cands.push({ level: 'block', start: b.start, end: b.end, text: b.text });
-    }
-    for (const c of cands) {
-      if (c.start <= top && c.end >= bottom && squash(rowsText(c.start, c.end + 1).join('')) !== cur) return c;
+    if (smart.p && ends) {
+      const p = smart.p;
+      if (from < 1) cands.push(['sentence', function () { return flowAt(PanoText.sentenceAt, p); }]);
+      if (from < 2) cands.push(['paragraph', function () { return flowAt(PanoText.paragraphAt, p); }]);
+      if (from < 3) cands.push(['block', function () {
+        const b = blockAt(p.row);
+        return b && { s: { col: 0, row: b.start }, e: { col: term.cols - 1, row: b.end }, text: b.text };
+      }]);
+      for (const c of cands) {
+        const r = c[1]();
+        if (r && !before(ends.s, r.s) && !before(r.e, ends.e) && squash(r.text) !== cur) {
+          return { level: c[0], s: r.s, e: r.e, text: r.text };
+        }
+      }
     }
     return { level: 'all' };
   }
@@ -427,7 +442,8 @@ function start() {
     if (!n) return;
     if (n.level === 'all') { window.selectAllText(); return; }
     smart = { p: smart.p, kind: n.level === 'block' ? 'block' : '', level: n.level, text: n.text };
-    term.selectLines(n.start, n.end);
+    if (n.level === 'block') term.selectLines(n.s.row, n.e.row);
+    else selectRange(n.s, n.e);
   };
 
   // Selection state for the native copy/paste toolbar: the selected area in CSS px (clamped to
@@ -435,20 +451,133 @@ function start() {
   function reportSelection() {
     const pos = term.hasSelection() && term.getSelectionPosition();
     const sc = screenNode();
-    if (!pos || !sc) { smart = null; Bridge.onSelection(false, false, 0, 0, 0, 0, '', ''); return; }
+    if (!pos || !sc) { smart = null; placeHandles(); Bridge.onSelection(false, false, 0, 0, 0, 0, '', ''); return; }
     const r = sc.getBoundingClientRect();
     const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
     const clamp = function (y) { return Math.max(0, Math.min(term.rows - 1, y - vy)); };
     const top = clamp(pos.start.y), bottom = clamp(pos.end.y);
     const oneLine = pos.start.y === pos.end.y;
-    const next = sel ? null : nextSelection();
-    Bridge.onSelection(true, !!sel,
+    const dragging = !!sel || !!handleDrag;
+    const next = dragging ? null : nextSelection();
+    placeHandles();
+    // The area includes the handles below the last row, so the toolbar doesn't cover them.
+    Bridge.onSelection(true, dragging,
       r.left + (oneLine ? pos.start.x : 0) * cw, r.top + top * ch,
-      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch,
+      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch + 22,
       smart ? smart.kind : '', next ? next.level : '');
   }
   term.onSelectionChange(reportSelection);
   term.onScroll(function () { if (term.hasSelection()) reportSelection(); });
+
+  // ---------- selection handles ----------
+  // After the finger lifts, a handle under each end of the selection moves that end. The
+  // finger keeps its offset from the cell it grabbed, so the text stays visible above it;
+  // near the top / bottom edge the view scrolls on its own.
+
+  // The selection's first and last cell (inclusive), or null.
+  // Loupe over the middle of cell [p] (the end being moved), drawn by Android above it.
+  function magnifyCell(p) {
+    const sc = screenNode();
+    if (!sc) return;
+    const r = sc.getBoundingClientRect();
+    const cw = r.width / term.cols, ch = r.height / term.rows;
+    Bridge.magnify(r.left + (p.col + 0.5) * cw, r.top + (p.row - term.buffer.active.viewportY + 0.5) * ch);
+  }
+  function selEnds() {
+    const pos = term.hasSelection() && term.getSelectionPosition();
+    if (!pos) return null;
+    let ex = pos.end.x - 1, ey = pos.end.y; // xterm's end is exclusive
+    if (ex < 0) { ey--; ex = term.cols - 1; }
+    if (ey < pos.start.y) return null;
+    return { s: { col: pos.start.x, row: pos.start.y }, e: { col: Math.min(ex, term.cols - 1), row: ey } };
+  }
+  function putHandle(h, vr, x, r, ch, w) {
+    if (vr < 0 || vr >= term.rows || x < w.left - 1 || x > w.right + 1) { h.style.display = 'none'; return; }
+    h.style.display = 'block';
+    h.style.transform = 'translate(' + (x - 22).toFixed(1) + 'px,' + (r.top + (vr + 1) * ch).toFixed(1) + 'px)';
+  }
+  function placeHandles() {
+    const ends = sel || pinch ? null : selEnds();
+    const sc = screenNode();
+    if (!ends || !sc) { hStart.style.display = 'none'; hEnd.style.display = 'none'; return; }
+    const r = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
+    putHandle(hStart, ends.s.row - vy, r.left + ends.s.col * cw, r, ch, w);
+    putHandle(hEnd, ends.e.row - vy, r.left + (ends.e.col + 1) * cw, r, ch, w);
+  }
+  wrap.addEventListener('scroll', function () { if (term.hasSelection()) placeHandles(); }, { passive: true });
+  term.onResize(function () { requestAnimationFrame(placeHandles); });
+
+  function dragHandle() {
+    const d = handleDrag;
+    const p = cellAt({ clientX: d.x - d.dx, clientY: d.y - d.dy });
+    if (before(p, d.fixed)) selectRange(p, d.fixed);
+    else selectRange(d.fixed, p);
+    magnifyCell(p);
+  }
+  // Edge auto-scroll. The handle hangs below its row, so the bottom zone is judged by the
+  // finger itself (it can't reach below the view), the top one by the row it points at.
+  function handleEdgeScroll() {
+    const d = handleDrag;
+    const sc = screenNode();
+    if (!d || !sc) return;
+    const r = sc.getBoundingClientRect(), ch = r.height / term.rows;
+    const bottom = Math.min(r.bottom, wrap.clientHeight - bottomInset);
+    const dir = d.y - d.dy < r.top + ch / 2 ? -1 : d.y > bottom - Math.max(ch, 28) ? 1 : 0;
+    if (!dir || term.buffer.active.type !== 'normal') { clearInterval(d.timer); d.timer = 0; return; }
+    if (d.timer) return;
+    const t0 = performance.now();
+    d.timer = setInterval(function () {
+      if (handleDrag !== d) { clearInterval(d.timer); return; }
+      term.scrollLines(dir * (performance.now() - t0 > 1500 ? 3 : 1)); // speeds up when held
+      dragHandle();
+    }, 60);
+  }
+  function onHandleDown(which) {
+    return function (e) {
+      if (e.touches.length !== 1) return;
+      const ends = selEnds();
+      const sc = screenNode();
+      if (!ends || !sc) return;
+      e.preventDefault(); e.stopPropagation();
+      stopFling(); setOffset(0);
+      clearTimeout(pressTimer); pressTimer = 0; pan = null;
+      const t = e.touches[0];
+      const r = sc.getBoundingClientRect();
+      const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
+      const m = which === 's' ? ends.s : ends.e;
+      handleDrag = {
+        fixed: which === 's' ? ends.e : ends.s,
+        dx: t.clientX - (r.left + (m.col + 0.5) * cw), dy: t.clientY - (r.top + (m.row - vy + 0.5) * ch),
+        x: t.clientX, y: t.clientY, timer: 0
+      };
+      // Raw cells from here on: the clean input / message text no longer matches.
+      smart = { p: smart ? smart.p : m, kind: '', level: 'custom', text: null };
+      reportSelection(); // hides the toolbar while dragging
+      magnifyCell(m);
+    };
+  }
+  function onHandleMove(e) {
+    if (!handleDrag || e.touches.length !== 1) return;
+    e.preventDefault(); e.stopPropagation();
+    handleDrag.x = e.touches[0].clientX; handleDrag.y = e.touches[0].clientY;
+    dragHandle();
+    handleEdgeScroll();
+  }
+  function onHandleUp(e) {
+    if (!handleDrag) return;
+    e.preventDefault(); e.stopPropagation();
+    clearInterval(handleDrag.timer);
+    handleDrag = null;
+    Bridge.magnifyEnd();
+    reportSelection(); // show the toolbar again
+  }
+  [[hStart, 's'], [hEnd, 'e']].forEach(function (h) {
+    h[0].addEventListener('touchstart', onHandleDown(h[1]), { passive: false });
+    h[0].addEventListener('touchmove', onHandleMove, { passive: false });
+    h[0].addEventListener('touchend', onHandleUp, { passive: false });
+    h[0].addEventListener('touchcancel', onHandleUp, { passive: false });
+  });
 
   let pinch = null, pan = null;
   function dist(e) {
@@ -520,6 +649,7 @@ function start() {
     clearTimeout(pressTimer); pressTimer = 0;
     if (sel && e.touches.length === 0) {
       sel = null; pan = null;
+      Bridge.magnifyEnd();
       reportSelection(); // drag finished: show the toolbar
       e.preventDefault(); e.stopPropagation();
       return;
@@ -585,7 +715,9 @@ function start() {
     term.write(u8, afterWrite);
   };
   window.getSelectionText = function () {
-    return smart && smart.text != null && term.hasSelection() ? smart.text : term.getSelection();
+    if (smart && smart.text != null && term.hasSelection()) return smart.text;
+    const t = term.getSelection();
+    return smart && smart.level === 'all' ? t.replace(/\s+$/, '') : t;
   };
 
   // Text of the current input line up to the cursor (soft-wrapped rows joined): used by
