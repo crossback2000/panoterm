@@ -10,7 +10,7 @@
     <string name="settings_bio_connect">접속할 때 생체인증</string>
     <string name="settings_bio_connect_sub">새 SSH 세션을 열 때마다 지문/얼굴 확인 (키 사용 보호)</string>
     <string name="settings_backup">백업</string>
-    <string name="settings_backup_desc">호스트, SSH 키, 서버 지문, 명령 목록을 암호로 잠근 파일 하나로 저장합니다. 폰을 바꿀 때 쓰세요. 하드웨어(StrongBox) 키는 칩 밖으로 나올 수 없어서 빠집니다.</string>
+    <string name="settings_backup_desc">호스트(저장한 비밀번호 포함), SSH 키, 서버 지문, 명령 목록을 암호로 잠근 파일 하나로 저장합니다. 폰을 바꿀 때 쓰세요. 하드웨어(StrongBox) 키는 칩 밖으로 나올 수 없어서 빠집니다.</string>
     <string name="settings_export">내보내기</string>
     <string name="settings_import">가져오기</string>
     <string name="settings_keyboard">키보드 (K380 등)</string>
@@ -176,7 +176,7 @@
     <string name="hosts_open_sessions">열린 세션</string>
     <string name="hosts_saved">저장된 호스트</string>
     <string name="hosts_empty">아직 호스트가 없습니다. + 버튼이나 아래 Tailnet 기기에서 추가하세요.</string>
-    <string name="hosts_need_key">SSH 키를 먼저 지정하세요</string>
+    <string name="hosts_need_key">SSH 키나 비밀번호를 먼저 지정하세요</string>
     <string name="hosts_tailnet">Tailnet 기기</string>
     <string name="ts_login">Tailscale 로그인 (브라우저)</string>
     <string name="ts_refresh">기기 새로고침</string>
@@ -312,6 +312,10 @@
     <string name="host_address">주소 (MagicDNS 이름 또는 IP)</string>
     <string name="host_user">사용자</string>
     <string name="ssh_key">SSH 키</string>
+    <string name="host_auth">로그인 방식</string>
+    <string name="host_password_keep">비밀번호 (비워 두면 저장된 값 유지)</string>
+    <string name="host_password_note">Android Keystore 키로 암호화해 이 기기에만 저장합니다. SSH 키가 더 안전합니다. 비밀번호 로그인을 허용한 서버는 비밀번호 대입 공격도 받을 수 있습니다.</string>
+    <string name="err_no_password">이 호스트에 저장된 비밀번호가 없습니다</string>
     <string name="host_no_keys">키가 없습니다. 호스트 목록 &gt; SSH 키에서 먼저 생성하거나 가져오세요.</string>
     <string name="host_tailnet">Tailscale(tailnet)로 연결</string>
     <string name="host_tmux">접속 시 tmux 자동 연결</string>

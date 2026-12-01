@@ -36,6 +36,7 @@ type ConnectOptions struct {
 	Port       int
 	User       string
 	PrivateKey []byte // OpenSSH/PEM private key, unencrypted
+	Password   []byte // password authentication (used when PrivateKey is empty)
 	UseTailnet bool
 	Cols       int
 	Rows       int
@@ -60,11 +61,45 @@ func Connect(n *Node, o *ConnectOptions, v HostKeyVerifier, l SessionListener) (
 	if o == nil {
 		return nil, errors.New("nil options")
 	}
+	if len(o.PrivateKey) == 0 {
+		if len(o.Password) == 0 {
+			return nil, errors.New("no private key or password")
+		}
+		return openSession(n, o, passwordAuth(o.Password), v, l)
+	}
 	signer, err := ssh.ParsePrivateKey(o.PrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("private key: %w", err)
 	}
-	return openSession(n, o, signer, v, l)
+	return openSession(n, o, []ssh.AuthMethod{ssh.PublicKeys(signer)}, v, l)
+}
+
+// passwordAuth offers the password both as "password" and as
+// "keyboard-interactive": many servers (OpenSSH with PAM, e.g. Ubuntu's default)
+// only accept passwords through keyboard-interactive.
+func passwordAuth(pw []byte) []ssh.AuthMethod {
+	p := string(pw)
+	tries := 0
+	return []ssh.AuthMethod{
+		ssh.Password(p),
+		ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			for i := range questions {
+				if echos[i] {
+					// A visible prompt (e.g. an OTP or username) is not a password prompt.
+					return nil, errors.New("server asked for more than a password")
+				}
+				answers[i] = p
+			}
+			if len(questions) > 0 {
+				// Same password again would just fail again (and count toward lockouts).
+				if tries++; tries > 1 {
+					return nil, errors.New("password rejected")
+				}
+			}
+			return answers, nil
+		}),
+	}
 }
 
 // ConnectHardware authenticates with a non-exportable key held by Android Keystore /
@@ -77,10 +112,10 @@ func ConnectHardware(n *Node, o *ConnectOptions, publicKeySPKI []byte, hs Hardwa
 	if err != nil {
 		return nil, err
 	}
-	return openSession(n, o, signer, v, l)
+	return openSession(n, o, []ssh.AuthMethod{ssh.PublicKeys(signer)}, v, l)
 }
 
-func openSession(n *Node, o *ConnectOptions, signer ssh.Signer, v HostKeyVerifier, l SessionListener) (*Session, error) {
+func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVerifier, l SessionListener) (*Session, error) {
 	if l == nil {
 		return nil, errors.New("nil listener")
 	}
@@ -93,7 +128,7 @@ func openSession(n *Node, o *ConnectOptions, signer ssh.Signer, v HostKeyVerifie
 
 	cfg := &ssh.ClientConfig{
 		User: o.User,
-		Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		Auth: auth,
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			if v == nil {
 				return errors.New("no host key verifier")

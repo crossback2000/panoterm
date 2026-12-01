@@ -119,7 +119,9 @@ fun HostListScreen(
                 HostRow(
                     h,
                     onConnect = {
-                        if (h.keyId == null || app.keys.get(h.keyId) == null) {
+                        val ready = if (h.usePassword) app.hosts.hasPassword(h.id)
+                            else h.keyId != null && app.keys.get(h.keyId) != null
+                        if (!ready) {
                             Toast.makeText(ctx, res.getString(R.string.hosts_need_key), Toast.LENGTH_SHORT).show()
                             onEdit(h.id, null)
                         } else {

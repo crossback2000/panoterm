@@ -59,7 +59,7 @@ No ads, payments, accounts, cloud sync or usage analytics. All data stays on the
 ### Connectivity and session continuity
 
 - **Embedded Tailscale** (tsnet, userspace): does not take the Android VPN slot, so it works alongside other VPNs. After login, add hosts straight from the tailnet device list.
-- **Direct connections**: turn off "Connect over Tailscale (tailnet)" in the host editor to reach a public IP or a server on the same Wi-Fi (e.g. `192.168.0.10`) without Tailscale. Host key checks and public-key authentication apply the same way.
+- **Direct connections**: turn off "Connect over Tailscale (tailnet)" in the host editor to reach a public IP or a server on the same Wi-Fi (e.g. `192.168.0.10`) without Tailscale. Host key checks and authentication work the same way.
 - **tmux auto-attach**: attaches to the configured tmux session on connect. If tmux is missing, it can install it with the server's package manager (apt, dnf, yum, pacman, zypper, apk, brew, pkg).
 - **Keepalive and auto-reconnect**: probes every 15 seconds and treats the link as lost only after 3 consecutive unanswered probes (like OpenSSH `ServerAliveCountMax`). Reconnects with exponential backoff after network changes or drops.
 - **Background operation**: a foreground service and wake lock are held only while sessions are open.
@@ -97,12 +97,12 @@ See [DESIGN.en.md](DESIGN.en.md) for the detailed design.
 
 | Area | Implementation |
 |---|---|
-| Authentication | SSH public-key authentication only (no password authentication). |
-| Private keys | Ed25519 keys are encrypted with an AES-GCM key held in Android Keystore and stored in app-private storage. |
+| Authentication | SSH public-key authentication (recommended) and password authentication. Passwords are sent with the `password` and `keyboard-interactive` methods, and a rejected password is not sent again. |
+| Private keys, passwords | Ed25519 keys and host passwords are encrypted with an AES-GCM key held in Android Keystore and stored in app-private storage. |
 | Hardware keys | Optionally an EC P-256 key generated in StrongBox (or the TEE) that never leaves the chip. With "fingerprint on every use", the chip will not sign without biometric confirmation. |
 | Server verification | Host key fingerprints are confirmed on first connect (TOFU), with a warning if a key changes. |
 | App lock | Biometric confirmation can be required when opening the app and when opening a new session. |
-| Backup | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Hardware keys are not included. |
+| Backup | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
 | Updates | A downloaded APK is installed only if its signing certificate matches the installed app and its SHA-256 matches the release metadata. |
 | Clipboard | Server-to-phone clipboard copy (OSC 52) is off by default. OSC 8 links show the real address and ask before opening. |
 | Data collection | No analytics or telemetry. The only outbound call besides your SSH traffic is the update check (GitHub API), which can be turned off. |
@@ -115,8 +115,8 @@ Please report security vulnerabilities privately through the repository's **Secu
 
 1. Download the latest `PanoTerm-x.y.z.apk` from [Releases](../../releases) and install it (allow installs from unknown sources).
 2. Tap **Tailscale login** and approve the device in the browser.
-3. Under **SSH keys**, generate a key and add the public key to `~/.ssh/authorized_keys` on the server.
-4. In the tailnet device list, tap **+ Add**, choose the user and key, and save.
+3. Under **SSH keys**, generate a key and add the public key to `~/.ssh/authorized_keys` on the server. Skip this step to log in with just a username and password.
+4. In the tailnet device list, tap **+ Add**, choose the user and the login method (SSH key or password), and save.
 5. Confirm the server's host key fingerprint on first connect.
 
 **Language**: the app follows the device language (Korean for Korean, English otherwise). On Android 13+ you can change it under **Settings → Language** or in the system's per-app language setting.

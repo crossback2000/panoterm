@@ -40,19 +40,22 @@ type testServer struct {
 }
 
 func startServer(t *testing.T, authorized ssh.PublicKey) *testServer {
-	t.Helper()
-	_, hk, _ := ed25519.GenerateKey(rand.Reader)
-	hostSigner, err := ssh.NewSignerFromKey(hk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := &ssh.ServerConfig{
+	return startServerCfg(t, &ssh.ServerConfig{
 		PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
 			if bytes.Equal(k.Marshal(), authorized.Marshal()) {
 				return nil, nil
 			}
 			return nil, io.EOF
 		},
+	})
+}
+
+func startServerCfg(t *testing.T, cfg *ssh.ServerConfig) *testServer {
+	t.Helper()
+	_, hk, _ := ed25519.GenerateKey(rand.Reader)
+	hostSigner, err := ssh.NewSignerFromKey(hk)
+	if err != nil {
+		t.Fatal(err)
 	}
 	cfg.AddHostKey(hostSigner)
 
@@ -504,6 +507,100 @@ func TestWrongKeyRejected(t *testing.T) {
 	ts := startServer(t, pub(t, good))
 	if _, err := connect(t, ts, bad, &verifier{accept: true}, newCollector()); err == nil {
 		t.Fatal("unauthorized key was accepted")
+	}
+}
+
+func connectPassword(t *testing.T, ts *testServer, pw string, l SessionListener) (*Session, error) {
+	h, p := splitHostPort(t, ts.addr)
+	return Connect(nil, &ConnectOptions{
+		Host: h, Port: p, User: "me", Password: []byte(pw), Cols: 90, Rows: 30,
+	}, &verifier{accept: true}, l)
+}
+
+func TestPasswordAuth(t *testing.T) {
+	ts := startServerCfg(t, &ssh.ServerConfig{
+		PasswordCallback: func(c ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
+			if c.User() == "me" && string(pw) == "s3cret" {
+				return nil, nil
+			}
+			return nil, io.EOF
+		},
+	})
+	l := newCollector()
+	s, err := connectPassword(t, ts, "s3cret", l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := connectPassword(t, ts, "wrong", newCollector()); err == nil {
+		t.Fatal("wrong password was accepted")
+	}
+}
+
+// OpenSSH with PAM usually offers only keyboard-interactive for passwords.
+func TestKeyboardInteractiveAuth(t *testing.T) {
+	var asked atomic.Int32
+	ts := startServerCfg(t, &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(c ssh.ConnMetadata, ch ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			asked.Add(1)
+			ans, err := ch("", "", []string{"Password: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			if len(ans) == 1 && ans[0] == "s3cret" {
+				return nil, nil
+			}
+			return nil, io.EOF
+		},
+	})
+	s, err := connectPassword(t, ts, "s3cret", newCollector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	asked.Store(0)
+	if _, err := connectPassword(t, ts, "wrong", newCollector()); err == nil {
+		t.Fatal("wrong password was accepted")
+	}
+	if n := asked.Load(); n > 1 {
+		t.Fatalf("wrong password sent %d times, want 1", n)
+	}
+}
+
+// TermSession.kt skips auto-reconnect on these messages; keep them in sync.
+func TestAuthFailureMessages(t *testing.T) {
+	pwOnly := startServerCfg(t, &ssh.ServerConfig{
+		PasswordCallback: func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, io.EOF },
+	})
+	kiOnly := startServerCfg(t, &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(_ ssh.ConnMetadata, ch ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			for {
+				if _, err := ch("", "", []string{"Password: "}, []bool{false}); err != nil {
+					return nil, err
+				}
+			}
+		},
+	})
+	otp := startServerCfg(t, &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(_ ssh.ConnMetadata, ch ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			_, err := ch("", "", []string{"Code: "}, []bool{true})
+			return nil, err
+		},
+	})
+	for _, c := range []struct {
+		ts   *testServer
+		want string
+	}{{pwOnly, "unable to authenticate"}, {kiOnly, "password rejected"}, {otp, "server asked for more than a password"}} {
+		_, err := connectPassword(t, c.ts, "x", newCollector())
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("want %q, got %v", c.want, err)
+		}
+	}
+}
+
+func TestNoCredentials(t *testing.T) {
+	if _, err := Connect(nil, &ConnectOptions{Host: "127.0.0.1", Port: 1}, &verifier{accept: true}, newCollector()); err == nil {
+		t.Fatal("connect without key or password should fail")
 	}
 }
 

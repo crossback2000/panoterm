@@ -275,26 +275,32 @@ class TermSession(
         note(str(R.string.note_connecting, "${h.user}@${h.address}:${h.port}"))
         thread(name = "ssh-connect") {
             var pem: ByteArray? = null
+            var pw: ByteArray? = null
             try {
-                val keyId = h.keyId ?: throw IllegalStateException(str(R.string.err_no_key))
+                val keyId = if (h.usePassword) null else h.keyId ?: throw IllegalStateException(str(R.string.err_no_key))
                 val node = if (h.useTailnet) {
                     waitForTailscale()
                     app.tailscale.nodeOrNull() ?: throw IllegalStateException(str(R.string.err_ts_not_started))
                 } else null
-                val key = app.keys.get(keyId) ?: throw IllegalStateException(str(R.string.err_key_missing))
-                if (!key.hardware) pem = app.keys.privateKey(keyId)
+                val key = keyId?.let { app.keys.get(it) ?: throw IllegalStateException(str(R.string.err_key_missing)) }
+                if (key == null) {
+                    pw = app.hosts.password(h.id) ?: throw IllegalStateException(str(R.string.err_no_password))
+                } else if (!key.hardware) {
+                    pem = app.keys.privateKey(key.id)
+                }
                 val opts = ConnectOptions().apply {
                     setHost(h.address.trim())
                     setPort(h.port.toLong())
                     setUser(h.user.trim())
                     if (pem != null) setPrivateKey(pem)
+                    if (pw != null) setPassword(pw)
                     setUseTailnet(h.useTailnet)
                     setCols(cols)
                     setRows(rows)
                     setCommand(startupCommand(h))
                     setEnv("MOBILE_TERM=1\nLANG=C.UTF-8")
                 }
-                val s = if (key.hardware) {
+                val s = if (key?.hardware == true) {
                     Core.connectHardware(node, opts, app.keys.spki(key), app.keys.hardwareSigner(key), verifier, listener(gen))
                 } else {
                     Core.connect(node, opts, verifier, listener(gen))
@@ -313,10 +319,13 @@ class TermSession(
                     _message.value = msg
                     _state.value = State.CLOSED
                     note(str(R.string.note_connect_failed, msg))
-                    maybeScheduleReconnect()
+                    // A rejected login fails the same way every time; retrying a wrong password
+                    // only counts toward server lockouts (fail2ban, PAM faillock).
+                    if (!isAuthFailure(msg)) maybeScheduleReconnect()
                 }
             } finally {
                 pem?.fill(0)
+                pw?.fill(0)
             }
         }
     }
@@ -337,6 +346,10 @@ class TermSession(
     fun onNetworkAvailable() {
         if (_state.value == State.CLOSED && wantConnected && host.autoReconnect) main.post { connect() }
     }
+
+    /** Login rejections from the Go core (x/crypto/ssh, or core.passwordAuth). */
+    private fun isAuthFailure(msg: String) =
+        AUTH_FAILURES.any { msg.contains(it) }
 
     private fun maybeScheduleReconnect() {
         if (!wantConnected || !host.autoReconnect) return
@@ -385,6 +398,9 @@ class TermSession(
     }
 
     companion object {
+        /** Must match the errors in core/ssh.go (pinned by TestAuthFailureMessages). */
+        private val AUTH_FAILURES = listOf("unable to authenticate", "password rejected", "server asked for more than a password")
+
         /**
          * Pasted text with line endings as CR and every control character except Tab and CR
          * removed. Without this a clipboard holding "ESC[201~" (e.g. set by a server through

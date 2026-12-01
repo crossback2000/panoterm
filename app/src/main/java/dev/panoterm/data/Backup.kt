@@ -13,7 +13,8 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Password-encrypted backup of hosts, software SSH keys, known_hosts and snippets.
+ * Password-encrypted backup of hosts (with saved login passwords), software SSH keys,
+ * known_hosts and snippets.
  * File layout: "PANOBAK2" | salt(16) | iv(12) | AES-256-GCM(JSON), the magic as AAD.
  * Key = PBKDF2-HMAC-SHA256(password, salt, 600000 iterations — OWASP's current minimum).
  * Older "PANOBAK1" files (310000 iterations) still import.
@@ -65,16 +66,21 @@ object Backup {
 
     fun export(hosts: HostRepository, keys: KeyRepository, knownHostsFile: File, snippets: Snippets, password: CharArray): Pair<ByteArray, Summary> {
         val exp = keys.exportable()
+        val pws = hosts.hosts.value.mapNotNull { h -> runCatching { hosts.password(h.id) }.getOrNull()?.let { h.id to it } }
         val json = JSONObject()
             .put("version", 1)
             .put("hosts", JSONArray(hosts.hosts.value.map { it.toJson() }))
             .put("keys", JSONArray(exp.map { (info, pem) ->
                 JSONObject().put("info", info.toJson()).put("pem", Base64.encodeToString(pem, Base64.NO_WRAP))
             }))
+            .put("passwords", JSONObject().apply {
+                pws.forEach { (id, pw) -> put(id, Base64.encodeToString(pw, Base64.NO_WRAP)) }
+            })
             .put("knownHosts", if (knownHostsFile.exists()) knownHostsFile.readText() else "")
             .put("snippets", snippets.toJson())
         val plain = json.toString().toByteArray()
         exp.forEach { it.second.fill(0) }
+        pws.forEach { it.second.fill(0) }
         val skipped = keys.keys.value.count { it.hardware }
         return try {
             encrypt(plain, password) to Summary(hosts.hosts.value.size, exp.size, skipped)
@@ -99,6 +105,13 @@ object Backup {
             var nHosts = 0
             o.optJSONArray("hosts")?.let { arr ->
                 for (i in 0 until arr.length()) { hosts.upsert(Host.fromJson(arr.getJSONObject(i))); nHosts++ }
+            }
+            o.optJSONObject("passwords")?.let { m ->
+                m.keys().forEach { id ->
+                    if (hosts.get(id) == null) return@forEach
+                    val pw = Base64.decode(m.getString(id), Base64.NO_WRAP)
+                    try { runCatching { hosts.setPassword(id, pw) } } finally { pw.fill(0) }
+                }
             }
             knownHosts.merge(o.optString("knownHosts"))
             o.optJSONArray("snippets")?.let { snippets.importJson(it) }

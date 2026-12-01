@@ -10,7 +10,7 @@
     <string name="settings_bio_connect">Biometric check on connect</string>
     <string name="settings_bio_connect_sub">Confirm with fingerprint or face for every new SSH session (protects key use)</string>
     <string name="settings_backup">Backup</string>
-    <string name="settings_backup_desc">Saves hosts, SSH keys, server fingerprints and commands into one password-protected file. Use it when you switch phones. Hardware (StrongBox) keys can\'t leave the chip, so they are left out.</string>
+    <string name="settings_backup_desc">Saves hosts (with saved passwords), SSH keys, server fingerprints and commands into one password-protected file. Use it when you switch phones. Hardware (StrongBox) keys can\'t leave the chip, so they are left out.</string>
     <string name="settings_export">Export</string>
     <string name="settings_import">Import</string>
     <string name="settings_keyboard">Keyboard (K380 etc.)</string>
@@ -177,7 +177,7 @@
     <string name="hosts_open_sessions">Open sessions</string>
     <string name="hosts_saved">Saved hosts</string>
     <string name="hosts_empty">No hosts yet. Add one with + or from the Tailnet devices below.</string>
-    <string name="hosts_need_key">Choose an SSH key first</string>
+    <string name="hosts_need_key">Set an SSH key or password first</string>
     <string name="hosts_tailnet">Tailnet devices</string>
     <string name="ts_login">Tailscale login (browser)</string>
     <string name="ts_refresh">Refresh devices</string>
@@ -316,6 +316,10 @@
     <string name="host_address">Address (MagicDNS name or IP)</string>
     <string name="host_user">User</string>
     <string name="ssh_key">SSH key</string>
+    <string name="host_auth">Login</string>
+    <string name="host_password_keep">Password (leave empty to keep the saved one)</string>
+    <string name="host_password_note">Saved on this device, encrypted with an Android Keystore key. SSH keys are safer; servers that allow password logins are also exposed to password guessing.</string>
+    <string name="err_no_password">No password is saved for this host</string>
     <string name="host_no_keys">No keys. Generate or import one first under Hosts &gt; SSH keys.</string>
     <string name="host_tailnet">Connect over Tailscale (tailnet)</string>
     <string name="host_tmux">Attach tmux on connect</string>

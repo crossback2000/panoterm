@@ -49,6 +49,11 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
     var port by remember { mutableStateOf(base.port.toString()) }
     var user by remember { mutableStateOf(base.user) }
     var keyId by remember { mutableStateOf(base.keyId ?: keys.firstOrNull()?.id) }
+    // New hosts start with a password login when there is no key yet.
+    var usePassword by remember { mutableStateOf(if (hostId == null && prefill?.keyId == null && keys.isEmpty()) true else base.usePassword) }
+    val savedPassword = remember(hostId) { hostId != null && app.hosts.hasPassword(hostId) }
+    // Secure field: no copy/cut, password keyboard, nothing learned by the IME.
+    val password = androidx.compose.foundation.text.input.rememberTextFieldState()
     var useTailnet by remember { mutableStateOf(base.useTailnet) }
     var tmux by remember { mutableStateOf(base.tmux) }
     var tmuxSession by remember { mutableStateOf(base.tmuxSession) }
@@ -57,7 +62,8 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
     var autoReconnect by remember { mutableStateOf(base.autoReconnect) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
-    val valid = address.isNotBlank() && user.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && keyId != null
+    val authOk = if (usePassword) password.text.isNotEmpty() || savedPassword else keyId != null
+    val valid = address.isNotBlank() && user.isNotBlank() && (port.toIntOrNull() ?: 0) in 1..65535 && authOk
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -87,16 +93,36 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
                 )
             }
 
-            Text(stringResource(R.string.ssh_key), style = MaterialTheme.typography.titleSmall)
-            if (keys.isEmpty()) {
-                Text(stringResource(R.string.host_no_keys), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.host_auth), style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable { usePassword = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !usePassword, onClick = { usePassword = false })
+                    Text(stringResource(R.string.ssh_key))
+                }
+                Spacer(Modifier.width(16.dp))
+                Row(Modifier.clickable { usePassword = true }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = usePassword, onClick = { usePassword = true })
+                    Text(stringResource(R.string.password))
+                }
             }
-            keys.forEach { k ->
-                Row(Modifier.fillMaxWidth().clickable { keyId = k.id }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = keyId == k.id, onClick = { keyId = k.id })
-                    Column {
-                        Text(k.name)
-                        Text("${k.type} ${k.fingerprint.take(24)}…", style = MaterialTheme.typography.bodySmall)
+            if (usePassword) {
+                androidx.compose.material3.OutlinedSecureTextField(
+                    password,
+                    label = { Text(stringResource(if (savedPassword) R.string.host_password_keep else R.string.password)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.host_password_note), style = MaterialTheme.typography.bodySmall)
+            } else {
+                if (keys.isEmpty()) {
+                    Text(stringResource(R.string.host_no_keys), color = MaterialTheme.colorScheme.error)
+                }
+                keys.forEach { k ->
+                    Row(Modifier.fillMaxWidth().clickable { keyId = k.id }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = keyId == k.id, onClick = { keyId = k.id })
+                        Column {
+                            Text(k.name)
+                            Text("${k.type} ${k.fingerprint.take(24)}…", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -124,6 +150,14 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
                 Button(
                     enabled = valid,
                     onClick = {
+                        // Save the password before the host, so an open session that reconnects
+                        // on the change already finds it. A key login drops a stored password.
+                        if (!usePassword) {
+                            app.hosts.setPassword(base.id, null)
+                        } else if (password.text.isNotEmpty()) {
+                            val bytes = password.text.toString().toByteArray()
+                            try { app.hosts.setPassword(base.id, bytes) } finally { bytes.fill(0) }
+                        }
                         app.hosts.upsert(
                             base.copy(
                                 name = name.trim(),
@@ -131,6 +165,7 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
                                 port = port.toIntOrNull() ?: 22,
                                 user = user.trim(),
                                 keyId = keyId,
+                                usePassword = usePassword,
                                 useTailnet = useTailnet,
                                 tmux = tmux,
                                 tmuxSession = tmuxSession.trim().ifBlank { "main" },
