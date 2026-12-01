@@ -17,6 +17,12 @@
     #wrap { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
     #wrap::-webkit-scrollbar { display: none; }
     #t { position: relative; height: 100%; padding: 2px 4px; box-sizing: border-box; }
+    /* Selection handles (Android text-field style teardrops). The element's top centre is the
+       point it marks (bottom edge of the selection's first / last cell); 44 px touch target. */
+    .sel-handle { position: fixed; left: 0; top: 0; width: 44px; height: 44px; display: none; z-index: 5; touch-action: none; }
+    .sel-handle::after { content: ''; position: absolute; top: 0; width: 20px; height: 20px; border-radius: 50%; background: #D0BCFF; }
+    #hs::after { right: 22px; border-top-right-radius: 0; }
+    #he::after { left: 22px; border-top-left-radius: 0; }
   </style>
   <script src="xterm.js"></script>
   <script src="addon-fit.js"></script>
@@ -34,6 +40,8 @@
 </head>
 <body>
   <div id="wrap"><div id="t"></div></div>
+  <div id="hs" class="sel-handle"></div>
+  <div id="he" class="sel-handle"></div>
   <script src="tables.js"></script>
   <script src="term.js"></script>
 </body>

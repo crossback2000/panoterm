@@ -52,6 +52,7 @@ function start() {
 
   const wrap = document.getElementById('wrap');
   const el = document.getElementById('t');
+  const hStart = document.getElementById('hs'), hEnd = document.getElementById('he');
   term.open(el);
 
   // Renderer (settings → 화면 그리기 방식):
@@ -219,6 +220,7 @@ function start() {
       sc.style.willChange = 'transform';
       sc.style.transform = px ? 'translate3d(0,' + (-px).toFixed(1) + 'px,0)' : '';
     }
+    if (term.hasSelection()) placeHandles();
   }
 
   // Scroll by n lines (n > 0 = towards newer output / down).
@@ -272,6 +274,9 @@ function start() {
   // word → line → Claude message → everything.
   const LONG_PRESS_MS = 380; // a bit under Android's 400 ms long-press, so hold-then-drag selects
   let sel = null, pressTimer = 0, pressPoint = null;
+  // A selection handle being dragged: { fixed: the other end (inclusive cell), dx, dy: finger
+  // offset from the middle of the moved end's cell, x, y: finger, timer: edge auto-scroll }.
+  let handleDrag = null;
   // What the selection means: { p: pressed cell, kind: 'input' | 'block' | '', level: 'word' |
   // 'line' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
   // cells, or null }. Null when there is no selection.
@@ -435,20 +440,122 @@ function start() {
   function reportSelection() {
     const pos = term.hasSelection() && term.getSelectionPosition();
     const sc = screenNode();
-    if (!pos || !sc) { smart = null; Bridge.onSelection(false, false, 0, 0, 0, 0, '', ''); return; }
+    if (!pos || !sc) { smart = null; placeHandles(); Bridge.onSelection(false, false, 0, 0, 0, 0, '', ''); return; }
     const r = sc.getBoundingClientRect();
     const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
     const clamp = function (y) { return Math.max(0, Math.min(term.rows - 1, y - vy)); };
     const top = clamp(pos.start.y), bottom = clamp(pos.end.y);
     const oneLine = pos.start.y === pos.end.y;
-    const next = sel ? null : nextSelection();
-    Bridge.onSelection(true, !!sel,
+    const dragging = !!sel || !!handleDrag;
+    const next = dragging ? null : nextSelection();
+    placeHandles();
+    // The area includes the handles below the last row, so the toolbar doesn't cover them.
+    Bridge.onSelection(true, dragging,
       r.left + (oneLine ? pos.start.x : 0) * cw, r.top + top * ch,
-      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch,
+      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch + 22,
       smart ? smart.kind : '', next ? next.level : '');
   }
   term.onSelectionChange(reportSelection);
   term.onScroll(function () { if (term.hasSelection()) reportSelection(); });
+
+  // ---------- selection handles ----------
+  // After the finger lifts, a handle under each end of the selection moves that end. The
+  // finger keeps its offset from the cell it grabbed, so the text stays visible above it;
+  // near the top / bottom edge the view scrolls on its own.
+
+  // The selection's first and last cell (inclusive), or null.
+  function selEnds() {
+    const pos = term.hasSelection() && term.getSelectionPosition();
+    if (!pos) return null;
+    let ex = pos.end.x - 1, ey = pos.end.y; // xterm's end is exclusive
+    if (ex < 0) { ey--; ex = term.cols - 1; }
+    if (ey < pos.start.y) return null;
+    return { s: { col: pos.start.x, row: pos.start.y }, e: { col: Math.min(ex, term.cols - 1), row: ey } };
+  }
+  function putHandle(h, vr, x, r, ch, w) {
+    if (vr < 0 || vr >= term.rows || x < w.left - 1 || x > w.right + 1) { h.style.display = 'none'; return; }
+    h.style.display = 'block';
+    h.style.transform = 'translate(' + (x - 22).toFixed(1) + 'px,' + (r.top + (vr + 1) * ch).toFixed(1) + 'px)';
+  }
+  function placeHandles() {
+    const ends = sel || pinch ? null : selEnds();
+    const sc = screenNode();
+    if (!ends || !sc) { hStart.style.display = 'none'; hEnd.style.display = 'none'; return; }
+    const r = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
+    putHandle(hStart, ends.s.row - vy, r.left + ends.s.col * cw, r, ch, w);
+    putHandle(hEnd, ends.e.row - vy, r.left + (ends.e.col + 1) * cw, r, ch, w);
+  }
+  wrap.addEventListener('scroll', function () { if (term.hasSelection()) placeHandles(); }, { passive: true });
+  term.onResize(function () { requestAnimationFrame(placeHandles); });
+
+  function dragHandle() {
+    const d = handleDrag;
+    const p = cellAt({ clientX: d.x - d.dx, clientY: d.y - d.dy });
+    if (before(p, d.fixed)) selectRange(p, d.fixed);
+    else selectRange(d.fixed, p);
+  }
+  // Edge auto-scroll. The handle hangs below its row, so the bottom zone is judged by the
+  // finger itself (it can't reach below the view), the top one by the row it points at.
+  function handleEdgeScroll() {
+    const d = handleDrag;
+    const sc = screenNode();
+    if (!d || !sc) return;
+    const r = sc.getBoundingClientRect(), ch = r.height / term.rows;
+    const bottom = Math.min(r.bottom, wrap.clientHeight - bottomInset);
+    const dir = d.y - d.dy < r.top + ch / 2 ? -1 : d.y > bottom - Math.max(ch, 28) ? 1 : 0;
+    if (!dir || term.buffer.active.type !== 'normal') { clearInterval(d.timer); d.timer = 0; return; }
+    if (d.timer) return;
+    const t0 = performance.now();
+    d.timer = setInterval(function () {
+      if (handleDrag !== d) { clearInterval(d.timer); return; }
+      term.scrollLines(dir * (performance.now() - t0 > 1500 ? 3 : 1)); // speeds up when held
+      dragHandle();
+    }, 60);
+  }
+  function onHandleDown(which) {
+    return function (e) {
+      if (e.touches.length !== 1) return;
+      const ends = selEnds();
+      const sc = screenNode();
+      if (!ends || !sc) return;
+      e.preventDefault(); e.stopPropagation();
+      stopFling(); setOffset(0);
+      clearTimeout(pressTimer); pressTimer = 0; pan = null;
+      const t = e.touches[0];
+      const r = sc.getBoundingClientRect();
+      const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
+      const m = which === 's' ? ends.s : ends.e;
+      handleDrag = {
+        fixed: which === 's' ? ends.e : ends.s,
+        dx: t.clientX - (r.left + (m.col + 0.5) * cw), dy: t.clientY - (r.top + (m.row - vy + 0.5) * ch),
+        x: t.clientX, y: t.clientY, timer: 0
+      };
+      // Raw cells from here on: the clean input / message text no longer matches.
+      smart = { p: smart ? smart.p : m, kind: '', level: 'custom', text: null };
+      reportSelection(); // hides the toolbar while dragging
+    };
+  }
+  function onHandleMove(e) {
+    if (!handleDrag || e.touches.length !== 1) return;
+    e.preventDefault(); e.stopPropagation();
+    handleDrag.x = e.touches[0].clientX; handleDrag.y = e.touches[0].clientY;
+    dragHandle();
+    handleEdgeScroll();
+  }
+  function onHandleUp(e) {
+    if (!handleDrag) return;
+    e.preventDefault(); e.stopPropagation();
+    clearInterval(handleDrag.timer);
+    handleDrag = null;
+    reportSelection(); // show the toolbar again
+  }
+  [[hStart, 's'], [hEnd, 'e']].forEach(function (h) {
+    h[0].addEventListener('touchstart', onHandleDown(h[1]), { passive: false });
+    h[0].addEventListener('touchmove', onHandleMove, { passive: false });
+    h[0].addEventListener('touchend', onHandleUp, { passive: false });
+    h[0].addEventListener('touchcancel', onHandleUp, { passive: false });
+  });
 
   let pinch = null, pan = null;
   function dist(e) {
