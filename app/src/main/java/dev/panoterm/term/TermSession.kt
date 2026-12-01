@@ -486,7 +486,16 @@ class TermSession(
                 "for p in /opt/homebrew/bin/tmux /usr/local/bin/tmux /home/linuxbrew/.linuxbrew/bin/tmux " +
                     "\"\$HOME/.local/bin/tmux\" \"\$HOME/.nix-profile/bin/tmux\" /run/current-system/sw/bin/tmux /usr/bin/tmux /bin/tmux; do " +
                     "if [ -z \"\$T\" ] || [ ! -x \"\$T\" ]; then [ -x \"\$p\" ] && T=\$p; fi; done",
-                "if [ -n \"\$T\" ] && [ -x \"\$T\" ]; then exec \"\$T\" -u new -A -s $name; fi",
+                // With logind's KillUserProcesses=yes, a tmux server started from this SSH login
+                // lives in the login's session scope and is killed (with every pane) when that
+                // login ends, e.g. when the phone reconnects after an app update. So when no
+                // server is running yet, start it in its own user scope via systemd-run; if that
+                // is not possible, new -A below starts it as before.
+                "if [ -n \"\$T\" ] && [ -x \"\$T\" ]; then " +
+                    "if ! \"\$T\" list-sessions >/dev/null 2>&1 && command -v systemd-run >/dev/null 2>&1; then " +
+                    "R=\"\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}\"; " +
+                    "[ -S \"\$R/bus\" ] && XDG_RUNTIME_DIR=\"\$R\" systemd-run --user --scope -q --collect \"\$T\" -u new-session -d -s $name >/dev/null 2>&1; fi; " +
+                    "exec \"\$T\" -u new -A -s $name; fi",
                 "printf \"\\033]777;panoterm;notmux\\007\"",
                 "echo \"[PanoTerm] ${shMsg(R.string.sh_no_tmux)}\"",
                 "exec \"\${SHELL:-/bin/sh}\" -l",

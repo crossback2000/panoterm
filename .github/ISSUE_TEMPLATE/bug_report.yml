@@ -41,4 +41,4 @@ body:
     id: attachments
     attributes:
       label: 첨부 / Attachments
-      description: 앱이 다운로드/PanoTerm, 사진/PanoTerm에 저장한 전체 보고서와 스크린샷을 이 칸 아래 'Paste, drop, or click to add files'로 올려 주세요. / Add the full report and screenshot the app saved to Downloads/PanoTerm and Pictures/PanoTerm with 'Paste, drop, or click to add files' below this field.
+      description: 앱이 다운로드/PanoTerm에 저장한 전체 보고서와 스크린샷을 이 칸 아래 'Paste, drop, or click to add files'로 올려 주세요. / Add the full report and screenshot the app saved to Downloads/PanoTerm with 'Paste, drop, or click to add files' below this field.

@@ -425,8 +425,19 @@
     <string name="bug_open_issue">Open GitHub issue</string>
     <string name="bug_include_screenshot">Include the screenshot</string>
     <string name="bug_screenshot_warning">The screen as it was when you opened this, as is: nothing on it is hidden. Leave it out if it shows something private.</string>
-    <string name="bug_attach_note">The full report (and the screenshot) are saved to Downloads/PanoTerm and Pictures/PanoTerm. GitHub can\'t take files through a link, so add them in the issue\'s Attachments field: they are the newest files in the picker.</string>
-    <string name="bug_files_saved">Files to attach are saved. Add them in the issue\'s Attachments field (PanoTerm folders in Downloads and Pictures).</string>
+    <string name="bug_attach_note">The full report (and the screenshot) are saved together to Downloads/PanoTerm. GitHub can\'t take files through a link, so add them in the issue\'s Attachments field: they are the newest files in the picker.</string>
+    <string name="bug_files_saved">Files to attach are saved. Add them in the Attachments field at the bottom (Downloads/PanoTerm).</string>
+    <plurals name="bug_attach_hint">
+        <item quantity="one">👇 Tap \'Paste, drop, or click to add files\' below and pick the newest file</item>
+        <item quantity="other">👇 Tap \'Paste, drop, or click to add files\' below and pick the %d newest files</item>
+    </plurals>
+    <string name="bug_guide_title">How to attach the files</string>
+    <plurals name="bug_guide_body">
+        <item quantity="one">GitHub can\'t take files through a link, so add the saved file yourself.\n\n1. Scroll to the Attachments field at the bottom of the form.\n2. Tap \'Paste, drop, or click to add files\' under it.\n3. In the picker, choose the panoterm file at the top of Recent.</item>
+        <item quantity="other">GitHub can\'t take files through a link, so add the %d saved files yourself.\n\n1. Scroll to the Attachments field at the bottom of the form.\n2. Tap \'Paste, drop, or click to add files\' under it.\n3. In the picker, choose the panoterm files at the top of Recent: long-press one to select both.</item>
+    </plurals>
+    <string name="bug_guide_dont_show">Don\'t show again</string>
+    <string name="bug_guide_open">Open GitHub</string>
     <string name="bug_preview">What will be sent</string>
     <plurals name="bug_preview_tail">
         <item quantity="one">The last %1$d of %2$d log line (the saved file has all of them)</item>

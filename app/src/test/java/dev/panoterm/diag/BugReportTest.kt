@@ -58,6 +58,16 @@ class BugReportTest {
         assertTrue(param(link.url, "logs")!!.startsWith("--- crash ---\n\tat dev.panoterm"))
     }
 
+    @Test fun attachHintFillsAttachmentsFieldWithinLimit() {
+        val hint = "👇 아래 'Paste, drop, or click to add files'를 눌러 최근 파일 맨 위 2개를 고르세요"
+        val logs = (1..2000).joinToString("\n") { "line $it 한글" }
+        val link = BugReport.issueUrl(report(logs), "Crash: IllegalStateException", hint)
+        assertEquals(hint, param(link.url, "attachments"))
+        assertTrue(link.url.length <= BugReport.MAX_URL)
+        // Still room for some of the log.
+        assertTrue(param(link.url, "logs")!!.endsWith("line 2000 한글"))
+    }
+
     @Test fun noLogsNoParam() {
         val link = BugReport.issueUrl(report(""), null)
         assertEquals(null, param(link.url, "logs"))

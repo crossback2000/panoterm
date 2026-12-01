@@ -21,6 +21,14 @@ class TmuxCommandTest {
         assertTrue(cmd.contains("777;panoterm;notmux"))
     }
 
+    /** KillUserProcesses=yes would kill a server left in the SSH login's scope when the login ends. */
+    @Test fun startsServerOutsideTheLoginScope() {
+        assertTrue(cmd.contains("systemd-run --user --scope -q --collect \"\$T\" -u new-session -d -s main"))
+        // Only when no server runs yet; the attach itself stays the same.
+        assertTrue(cmd.indexOf("list-sessions") < cmd.indexOf("systemd-run"))
+        assertTrue(cmd.indexOf("systemd-run") < cmd.indexOf("-u new -A -s main"))
+    }
+
     @Test fun installerIsQuotedSafelyAndCoversPackageManagers() {
         val inst = TermSession.installTmuxCommand("main")
         assertTrue(inst.startsWith("exec sh -c '") && inst.endsWith("'"))

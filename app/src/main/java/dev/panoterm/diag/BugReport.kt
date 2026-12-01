@@ -106,11 +106,15 @@ object BugReport {
      * the browser back after sign-in: a 2,000-char link failed there. So the link stays short —
      * the environment, then as many of the newest log lines as fit in [maxLength] — and the app
      * state, the whole log and where the saved files are go in the attached report.
+     *
+     * [attachHint] fills the form's Attachments field: a one-line pointer to the upload control
+     * right where the user has to act (the field's own description is small grey text).
      */
-    fun issueUrl(report: Report, title: String?, maxLength: Int = MAX_URL): IssueLink {
+    fun issueUrl(report: Report, title: String?, attachHint: String? = null, maxLength: Int = MAX_URL): IssueLink {
         val base = "https://github.com/${UpdateChecker.REPO}/issues/new?template=$ISSUE_TEMPLATE" +
             (if (title != null) "&title=" + enc(title.take(80)) else "") +
-            "&environment=" + enc(report.environment)
+            "&environment=" + enc(report.environment) +
+            (if (attachHint != null) "&attachments=" + enc(attachHint) else "")
         val room = maxLength - base.length - "&logs=".length
         // The crash's first lines come first (the exception), then the newest log lines.
         val crashPart = report.crash?.let { crashSummary(it, room) }.orEmpty()
