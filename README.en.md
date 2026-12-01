@@ -105,7 +105,7 @@ See [DESIGN.en.md](DESIGN.en.md) for the detailed design.
 | Backup | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
 | Updates | A downloaded APK is installed only if its signing certificate matches the installed app and its SHA-256 matches the release metadata. |
 | Clipboard | Server-to-phone clipboard copy (OSC 52) is off by default. OSC 8 links show the real address and ask before opening. |
-| Data collection | No analytics or telemetry. The only outbound call besides your SSH traffic is the update check (GitHub API), which can be turned off. |
+| Data collection | No analytics or telemetry. The only outbound call besides your SSH traffic is the update check (GitHub API), which can be turned off. The activity log stays on the device; a bug report is reviewed and posted to GitHub by the user. |
 
 Please report security vulnerabilities privately through the repository's **Security tab → [Report a vulnerability](../../security/advisories/new)** instead of a public issue. Reports are visible only to the maintainers.
 
@@ -191,6 +191,17 @@ Without a hardware keyboard, use the on-screen key row. The default set is Tab, 
 - If sessions are open, installation waits until they are all closed (installing restarts the app).
 - The first time, "Install unknown apps" must be allowed for PanoTerm.
 
+## Bug reports
+
+**Settings → Report a bug** (or **⋮ → Report a bug** in the terminal) opens a new GitHub issue with the environment and the app's recent activity log filled in. You see everything before it is sent, and the issue is posted from your own GitHub account; the app itself sends nothing anywhere.
+
+- **Detailed log** (on by default): connects, disconnects and reconnects, Tailscale state and backend log, network changes, renderer fallbacks, notifications, updates, errors and finer-grained events. Up to about 8 MB, rotating, on the device.
+- Turning detailed logging off (in the bug report screen) keeps only state changes and errors, up to about 1 MB.
+- **Crashes**: the stack trace is saved, and the next start offers to report it.
+- **Hidden**: server addresses, host and user names, tmux session names, tailnet names and IP addresses, e-mail addresses, URLs, Tailscale keys and private keys. Terminal contents and typed commands are never recorded.
+- **Attachments**: GitHub does not take files through a link, so opening the issue saves the full report to `Downloads/PanoTerm` and the screenshot to `Pictures/PanoTerm`, and names them in the issue's attachment field. The user just picks the two files there.
+- **Screenshot**: opened from ⋮ in the terminal, the report captures the screen as it was. Nothing on it is hidden, so the preview lets the user leave it out.
+
 ---
 
 ## Building from source
@@ -271,6 +282,7 @@ app/src/main/
     ui/                  screens (hosts, terminal, file browser, settings, ...)
     data/                settings, hosts, key store, backup
     net/                 Tailscale state, updates
+    diag/                activity log, crash record, bug reports (redaction)
   res/values*/           UI strings (English default, Korean)
   assets/term/           xterm.js page, table detection, D2Coding
   assets/licenses/       open source license texts

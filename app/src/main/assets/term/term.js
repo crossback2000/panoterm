@@ -61,6 +61,14 @@ function start() {
   // xterm.js 6 removed the canvas renderer; a saved "canvas" setting is treated as auto.
   // Measured on xterm 5 (scroll step frame time, real GPU): DOM 24-30ms, WebGL 17-22ms.
   let renderer = 'dom', rendererAddon = null;
+  // Diagnostic log (DiagLog on the app side): renderer choices and errors only, never content.
+  function diag(level, msg) { try { Bridge.diag(level, String(msg)); } catch (e) { /* no bridge */ } }
+  window.addEventListener('error', function (e) {
+    diag('w', 'js error: ' + e.message + ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    diag('w', 'js unhandled rejection: ' + (e.reason && e.reason.message || e.reason));
+  });
   // index.html loads only the addon the startup renderer needs (each is ~100 KB of JS per
   // terminal). Another one (settings change, WebGL fallback) is loaded here on demand; a
   // generation counter drops a late load when the renderer was changed again meanwhile.
@@ -102,16 +110,18 @@ function start() {
     try {
       const gl = new WebglAddon.WebglAddon();
       // GPU reset / context lost: continue with the DOM renderer.
-      gl.onContextLoss(function () { gl.dispose(); renderer = 'dom'; rendererAddon = null; rendererGen++; });
+      gl.onContextLoss(function () { diag('w', 'webgl context lost: now dom'); gl.dispose(); renderer = 'dom'; rendererAddon = null; rendererGen++; });
       term.loadAddon(gl);
       renderer = 'webgl'; rendererAddon = gl;
+      diag('i', 'renderer webgl');
       return true;
-    } catch (e) { return false; }
+    } catch (e) { diag('w', 'webgl failed: ' + e.message + ' (dom)'); return false; }
   }
   // Anything but webgl/auto (dom, or no addon available) leaves xterm's DOM renderer.
   function useRenderer(want) {
     if (want === 'canvas') want = 'auto';
     if (want === 'webgl' || (want === 'auto' && !softwareGL())) useWebgl();
+    else diag('i', 'renderer dom (wanted ' + want + ')');
   }
   useRenderer(params.get('r') || 'auto');
   window.rendererName = function () { return renderer; };

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tailscale.com/ipn"
@@ -27,10 +28,11 @@ type StatusListener interface {
 	OnLog(line string)
 }
 
-var debugLogs bool
+var debugLogs atomic.Bool
 
 // SetDebugLogs forwards tailscaled's verbose backend logs to StatusListener.OnLog.
-func SetDebugLogs(on bool) { debugLogs = on }
+// It may be switched while the node runs (the app's "detailed logging").
+func SetDebugLogs(on bool) { debugLogs.Store(on) }
 
 type Node struct {
 	mu       sync.Mutex
@@ -75,7 +77,7 @@ func (n *Node) Start(authKey string, l StatusListener) error {
 		Hostname: n.hostname,
 		AuthKey:  authKey,
 		Logf: func(format string, args ...any) {
-			if debugLogs && l != nil {
+			if debugLogs.Load() && l != nil {
 				l.OnLog("[ts] " + fmt.Sprintf(format, args...))
 			}
 		},

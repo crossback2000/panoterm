@@ -80,6 +80,7 @@ fun TerminalScreen(
     activity: MainActivity,
     onBack: () -> Unit,
     onSwitch: (TermSession) -> Unit,
+    onBugReport: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
@@ -417,6 +418,7 @@ fun TerminalScreen(
                                 MenuItem("${a.icon}  $label") { runTopAction(a.id) }
                             }
                             MenuItem("✎  " + stringResource(R.string.topbar_edit)) { topBarEdit = true }
+                            MenuItem("🐞  " + stringResource(R.string.bug_report_menu)) { onBugReport() }
                         }
                     }
                 }
