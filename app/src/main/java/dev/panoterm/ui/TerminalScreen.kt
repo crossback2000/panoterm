@@ -341,7 +341,8 @@ fun TerminalScreen(
                 if (kind != "input") items += res.getString(R.string.sel_type) to { typeSelection() }
                 // The next, larger selection, named after what it selects.
                 val nextLabel = when (next) {
-                    "line" -> R.string.sel_line
+                    "sentence" -> R.string.sel_sentence
+                    "paragraph" -> R.string.sel_paragraph
                     "block" -> R.string.sel_block
                     "all" -> R.string.select_all
                     else -> null

@@ -205,7 +205,7 @@
    * blank rows after it. [text] drops the "● " / "⎿" marks and the shared indent; Claude's
    * own line breaks stay (the reply may be code).
    */
-  function claudeBlock(rows, i) {
+  function claudeBlock(rows, i, cols) {
     if (i < 0 || i >= rows.length) return null;
     let k = i;
     for (; k >= 0 && i - k <= 2000; k--) {
@@ -228,7 +228,130 @@
     for (const s of rest) if (s !== '') indent = Math.min(indent, s.length - s.trimStart().length);
     if (indent === Infinity) indent = 0;
     const out = [first].concat(rest.map(function (s) { return s.slice(indent); }));
-    return { start: k, end: e, text: out.join('\n') };
+    // With [cols]: rows Claude broke to fit the width are joined again (as in flowText).
+    let text = out[0];
+    for (let j = 1; j < out.length; j++) {
+      const prevWidth = strWidth(rows[k + j - 1].replace(/\s+$/, ''));
+      const wrapped = cols && out[j] !== '' && out[j - 1] !== '' && !PARA_START.test(rows[k + j]) &&
+        prevWidth + 1 + strWidth(out[j].split(' ')[0]) > cols - 4;
+      text += (wrapped ? ' ' : '\n') + out[j];
+    }
+    return { start: k, end: e, text: text };
+  }
+
+  // ---------- paragraph / sentence selection ----------
+
+  // A row that starts a paragraph of its own even without a blank row before it: a Claude
+  // message ("● "), a tool result ("⎿ "), a list item, a table row.
+  const PARA_START = /^\s*(?:[●⏺⎿](?:[\s ]|$)|[-*•·]\s|\d{1,3}[.)]\s|[│┃├┌└╭╰|])/;
+  // Leading mark dropped from a paragraph's first row (the list marker stays: it's content).
+  const LEAD_MARK = /^\s*(?:[●⏺⎿❯][\s ]?)?/;
+  function blankRow(s) { return s == null || s.trim() === ''; }
+
+  /**
+   * The paragraph row [i] belongs to: { start, end } row indexes, or null on a blank row.
+   * Paragraphs end at blank rows and rules; message, list and table rows start new ones.
+   */
+  function paragraphRows(rows, i) {
+    if (i < 0 || i >= rows.length || blankRow(rows[i]) || isRule(rows[i])) return null;
+    let k = i, m = i;
+    while (k > 0 && i - k < 400 && !PARA_START.test(rows[k]) && !blankRow(rows[k - 1]) && !isRule(rows[k - 1])) k--;
+    while (m + 1 < rows.length && m - i < 400 && !blankRow(rows[m + 1]) && !isRule(rows[m + 1]) && !PARA_START.test(rows[m + 1])) m++;
+    return { start: k, end: m };
+  }
+
+  /**
+   * Rows [start..end] as one text with each character's cell: { chars: [{ ch, row, col, w }],
+   * text }. Leading indent and the first row's message mark are dropped. Rows joined: '' when
+   * the terminal wrapped the row ([wrapped][y]: row y continues y-1), ' ' when the program
+   * broke a full row to fit the width, '\n' otherwise (a real line break). Joins have row -1.
+   */
+  function flowText(rows, start, end, cols, wrapped) {
+    const chars = [];
+    let prevWidth = 0;
+    for (let y = start; y <= end; y++) {
+      const s = rows[y].replace(/ /g, ' ');
+      const soft = wrapped && wrapped[y];
+      const lead = soft ? 0 : (y === start ? s.match(LEAD_MARK)[0] : s.match(/^\s*/)[0]).length;
+      const body = Array.from(s.slice(lead).replace(/\s+$/, ''));
+      if (y > start && !soft) {
+        const first = strWidth((s.slice(lead).split(' ')[0]) || '');
+        chars.push({ ch: prevWidth + 1 + first > cols - 4 ? ' ' : '\n', row: -1, col: -1, w: 0 });
+      }
+      let col = strWidth(s.slice(0, lead));
+      for (const ch of body) {
+        const w = strWidth(ch);
+        chars.push({ ch: ch, row: y, col: col, w: w });
+        col += w;
+      }
+      prevWidth = col;
+    }
+    return { chars: chars, text: chars.map(function (c) { return c.ch; }).join('') };
+  }
+  function rangeOf(f, a, b) {
+    while (a <= b && /\s/.test(f.chars[a].ch)) a++;
+    while (b >= a && /\s/.test(f.chars[b].ch)) b--;
+    if (a > b) return null;
+    const s = f.chars[a], e = f.chars[b];
+    return {
+      s: { row: s.row, col: s.col }, e: { row: e.row, col: e.col + e.w - 1 },
+      text: f.chars.slice(a, b + 1).map(function (c) { return c.ch; }).join('')
+    };
+  }
+  // Index of the character at cell ([row], [col]) in [f], or the nearest one before it.
+  function charIndexAt(f, row, col) {
+    let best = -1;
+    for (let j = 0; j < f.chars.length; j++) {
+      const c = f.chars[j];
+      if (c.row < 0) continue;
+      if (c.row < row || (c.row === row && c.col <= col)) best = j;
+      else break;
+    }
+    return best;
+  }
+
+  /** The paragraph around row [i]: { s, e, text } (first / last cell, clean text) or null. */
+  function paragraphAt(rows, i, cols, wrapped) {
+    const p = paragraphRows(rows, i);
+    if (!p) return null;
+    const f = flowText(rows, p.start, p.end, cols, wrapped);
+    return f.chars.length ? rangeOf(f, 0, f.chars.length - 1) : null;
+  }
+
+  const SENT_END = /[.!?。！？…]/;
+  const CLOSERS = /["'”’)\]」』]/;
+  /**
+   * The sentence around cell ([i], [col]): { s, e, text } or null. A sentence ends at . ! ? 。
+   * (and closing quotes / brackets after it) followed by a space or the end, or at a real line
+   * break; "3.5" or "a.b" don't end one.
+   */
+  function sentenceAt(rows, i, col, cols, wrapped) {
+    const p = paragraphRows(rows, i);
+    if (!p) return null;
+    const f = flowText(rows, p.start, p.end, cols, wrapped);
+    const at = charIndexAt(f, i, col);
+    if (at < 0) return null;
+    const n = f.chars.length, ch = function (j) { return j >= 0 && j < n ? f.chars[j].ch : ''; };
+    // End of the sentence that the character at [j] finishes, or -1 if it finishes none.
+    function endAt(j) {
+      if (ch(j) === '\n') return j - 1;
+      if (!SENT_END.test(ch(j))) return -1;
+      let k = j;
+      while (SENT_END.test(ch(k + 1)) || CLOSERS.test(ch(k + 1))) k++;
+      return k + 1 >= n || /\s/.test(ch(k + 1)) ? k : -1;
+    }
+    let a = 0;
+    for (let j = at - 1; j >= 0; j--) {
+      const e = endAt(j);
+      if (e >= 0 && e < at) { a = e + 1; break; }
+    }
+    let b = n - 1;
+    for (let j = Math.max(at, a); j < n; j++) {
+      const e = endAt(j);
+      if (e >= 0 && e >= at) { b = e; break; }
+      if (e >= 0 && ch(j) === '\n') { b = e; break; }
+    }
+    return rangeOf(f, a, b);
   }
 
   // ---------- scrollback search ----------
@@ -253,7 +376,8 @@
   const api = {
     isBorder: isBorder, cells: cells, parseBlock: parseBlock, findTables: findTables,
     tablesToCards: tablesToCards, readerText: readerText, findPrompt: findPrompt, findAll: findAll,
-    strWidth: strWidth, claudeInput: claudeInput, claudeBlock: claudeBlock
+    strWidth: strWidth, claudeInput: claudeInput, claudeBlock: claudeBlock,
+    paragraphAt: paragraphAt, sentenceAt: sentenceAt
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PanoText = api;

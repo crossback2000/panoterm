@@ -54,7 +54,7 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
          * Selection changed. [dragging]: the finger is still extending it. [rect]: the selected
          * area in view pixels (visible part), for placing the copy/paste toolbar. [kind]: "input"
          * (Claude Code's input box), "block" (a Claude message) or "". [next]: the larger
-         * selection the toolbar can offer ("line", "block", "all") or "".
+         * selection the toolbar can offer ("sentence", "paragraph", "block", "all") or "".
          */
         fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String)
         /** Long-press on blank space at ([x], [y]) view pixels: offer paste. */

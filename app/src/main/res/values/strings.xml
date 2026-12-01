@@ -213,9 +213,10 @@
     <string name="share_connect">Connect and send</string>
     <string name="share_no_hosts">No host to send to. Add a host first.</string>
     <string name="copy">Copy</string>
-    <string name="sel_type">Type</string>
+    <string name="sel_type">Copy to input</string>
     <string name="select_all">Select all</string>
-    <string name="sel_line">Select line</string>
+    <string name="sel_sentence">Select sentence</string>
+    <string name="sel_paragraph">Select paragraph</string>
     <string name="sel_block">Select message</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="term_engine_restarted">The terminal view restarted and lost the previous screen contents</string>

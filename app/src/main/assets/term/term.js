@@ -271,14 +271,14 @@ function start() {
   // xterm.js has no touch selection. Long-press selects the word under the finger (in Claude
   // Code's input box: everything typed there), dragging (without lifting) selects from that
   // word instead, and the edges auto-scroll. The toolbar's next step grows the selection:
-  // word → line → Claude message → everything.
+  // word → sentence → paragraph → Claude message → everything.
   const LONG_PRESS_MS = 380; // a bit under Android's 400 ms long-press, so hold-then-drag selects
   let sel = null, pressTimer = 0, pressPoint = null;
   // A selection handle being dragged: { fixed: the other end (inclusive cell), dx, dy: finger
   // offset from the middle of the moved end's cell, x, y: finger, timer: edge auto-scroll }.
   let handleDrag = null;
   // What the selection means: { p: pressed cell, kind: 'input' | 'block' | '', level: 'word' |
-  // 'line' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
+  // 'sentence' | 'paragraph' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
   // cells, or null }. Null when there is no selection.
   let smart = null;
 
@@ -338,15 +338,16 @@ function start() {
   }
   function blockAt(row) {
     const w = rowsWindow(row, 1500, 500);
-    const r = PanoText.claudeBlock(w.rows, row - w.from);
+    const r = PanoText.claudeBlock(w.rows, row - w.from, term.cols);
     return r && { start: w.from + r.start, end: w.from + r.end, text: r.text };
   }
-  function logicalRows(row) {
-    const buf = term.buffer.active;
-    let s = row, e = row;
-    while (s > 0 && buf.getLine(s) && buf.getLine(s).isWrapped) s--;
-    while (buf.getLine(e + 1) && buf.getLine(e + 1).isWrapped) e++;
-    return { start: s, end: e };
+  // Sentence / paragraph around cell [p]: { s, e, text } in buffer cells, or null.
+  function flowAt(fn, p) {
+    const w = rowsWindow(p.row, 400, 400);
+    const wrapped = w.rows.map(function (_, j) { const l = term.buffer.active.getLine(w.from + j); return !!(l && l.isWrapped); });
+    const r = fn === PanoText.paragraphAt ? fn(w.rows, p.row - w.from, term.cols, wrapped)
+      : fn(w.rows, p.row - w.from, p.col, term.cols, wrapped);
+    return r && { s: { col: r.s.col, row: r.s.row + w.from }, e: { col: r.e.col, row: r.e.row + w.from }, text: r.text };
   }
 
   function beginSelect() {
@@ -399,8 +400,9 @@ function start() {
   };
   window.clearSelectionText = function () { smart = null; term.clearSelection(); };
 
-  // The next, larger selection the toolbar offers: { level, start, end, text } or null.
-  // Line and message only count when they hold more than what is selected now.
+  // The next, larger selection the toolbar offers: word → sentence → paragraph → Claude
+  // message → everything. { level, s, e, text } (cells, clean text) or null. A step only
+  // counts when it holds more than what is selected now.
   function squash(s) { return s.replace(/\s+/g, ''); }
   let nextCache = { key: '', val: null };
   function nextSelection() {
@@ -412,19 +414,26 @@ function start() {
     if (nextCache.key !== key) nextCache = { key: key, val: computeNext(pos) };
     return nextCache.val;
   }
+  const LEVELS = ['word', 'sentence', 'paragraph', 'block', 'all'];
   function computeNext(pos) {
-    const top = pos.start.y;
-    const bottom = pos.end.x === 0 && pos.end.y > pos.start.y ? pos.end.y - 1 : pos.end.y;
-    const cur = squash(term.getSelection());
+    const ends = selEnds();
+    const cur = squash(smart.text != null ? smart.text : term.getSelection());
+    const from = LEVELS.indexOf(smart.level); // 'custom' → -1: every step is a candidate
     const cands = [];
-    if (smart.p) {
-      const l = logicalRows(smart.p.row);
-      cands.push({ level: 'line', start: l.start, end: l.end, text: null });
-      const b = blockAt(smart.p.row);
-      if (b) cands.push({ level: 'block', start: b.start, end: b.end, text: b.text });
-    }
-    for (const c of cands) {
-      if (c.start <= top && c.end >= bottom && squash(rowsText(c.start, c.end + 1).join('')) !== cur) return c;
+    if (smart.p && ends) {
+      const p = smart.p;
+      if (from < 1) cands.push(['sentence', function () { return flowAt(PanoText.sentenceAt, p); }]);
+      if (from < 2) cands.push(['paragraph', function () { return flowAt(PanoText.paragraphAt, p); }]);
+      if (from < 3) cands.push(['block', function () {
+        const b = blockAt(p.row);
+        return b && { s: { col: 0, row: b.start }, e: { col: term.cols - 1, row: b.end }, text: b.text };
+      }]);
+      for (const c of cands) {
+        const r = c[1]();
+        if (r && !before(ends.s, r.s) && !before(r.e, ends.e) && squash(r.text) !== cur) {
+          return { level: c[0], s: r.s, e: r.e, text: r.text };
+        }
+      }
     }
     return { level: 'all' };
   }
@@ -433,7 +442,8 @@ function start() {
     if (!n) return;
     if (n.level === 'all') { window.selectAllText(); return; }
     smart = { p: smart.p, kind: n.level === 'block' ? 'block' : '', level: n.level, text: n.text };
-    term.selectLines(n.start, n.end);
+    if (n.level === 'block') term.selectLines(n.s.row, n.e.row);
+    else selectRange(n.s, n.e);
   };
 
   // Selection state for the native copy/paste toolbar: the selected area in CSS px (clamped to
@@ -705,7 +715,9 @@ function start() {
     term.write(u8, afterWrite);
   };
   window.getSelectionText = function () {
-    return smart && smart.text != null && term.hasSelection() ? smart.text : term.getSelection();
+    if (smart && smart.text != null && term.hasSelection()) return smart.text;
+    const t = term.getSelection();
+    return smart && smart.level === 'all' ? t.replace(/\s+$/, '') : t;
   };
 
   // Text of the current input line up to the cursor (soft-wrapped rows joined): used by
