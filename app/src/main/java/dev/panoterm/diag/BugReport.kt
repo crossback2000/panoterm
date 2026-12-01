@@ -98,11 +98,12 @@ object BugReport {
     data class IssueLink(val url: String, val complete: Boolean)
 
     /**
-     * New-issue link with the form's fields filled in. GitHub (and browsers) refuse very long
-     * URLs, so the log field gets only the newest lines that fit in [maxLength]; the full report
-     * goes along as a file.
+     * New-issue link with the form's fields filled in. GitHub answers a long link with a 500
+     * ("Whoops, something went wrong!"): about 7,000 chars without cookies, less when signed in,
+     * and when signed out its login redirect drops a `return_to` longer than about 4,600. So the
+     * log field gets only the newest lines that fit in [maxLength]; the full report goes as a file.
      */
-    fun issueUrl(report: Report, title: String?, attachments: String? = null, maxLength: Int = 7000): IssueLink {
+    fun issueUrl(report: Report, title: String?, attachments: String? = null, maxLength: Int = MAX_URL): IssueLink {
         val base = "https://github.com/${UpdateChecker.REPO}/issues/new?template=$ISSUE_TEMPLATE" +
             (if (title != null) "&title=" + enc(title) else "") +
             "&environment=" + enc(report.environment + "\n\n" + report.state) +
@@ -116,6 +117,7 @@ object BugReport {
     }
 
     private const val CRASH_LINES = 14
+    const val MAX_URL = 4000
 
     /** First lines of a stack trace: the exception and where it was thrown. */
     internal fun crashSummary(crash: String): String =

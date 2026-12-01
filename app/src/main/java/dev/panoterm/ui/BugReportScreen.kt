@@ -153,7 +153,13 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
                     val title = if (includeCrash) r.crash?.let { crashTitle(it) } else null
                     val link = BugReport.issueUrl(r, title, hint)
                     sending = false
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link.url.toUri())) }
+                    // In a browser: the GitHub app takes github.com links and drops the filled-in fields.
+                    val view = Intent(Intent.ACTION_VIEW, link.url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+                    runCatching {
+                        ctx.startActivity(Intent(view).apply {
+                            selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+                        })
+                    }.recoverCatching { ctx.startActivity(view) }
                         .onSuccess {
                             if (includeCrash) DiagLog.clearCrash()
                             val msg = when {
