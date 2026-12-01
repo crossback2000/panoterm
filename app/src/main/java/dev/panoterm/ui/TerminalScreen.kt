@@ -200,27 +200,30 @@ fun TerminalScreen(
     }
 
     /** Uploads the picked files one after another, typing each path in as it lands. */
-    fun uploadUris(uris: List<android.net.Uri>, fallbackName: (String?) -> String) {
+    fun uploadUris(uris: List<android.net.Uri>, done: Int = 0, fallbackName: (String?) -> String) {
         val uri = uris.firstOrNull() ?: return
         val (name, size) = displayNameAndSize(ctx, uri)
         session.upload(name ?: fallbackName(ctx.contentResolver.getType(uri)), size, { ctx.contentResolver.openInputStream(uri) }) { r ->
             r.onSuccess { path ->
                 input.settle()
                 session.send("$path ")
-                if (uris.size == 1) Toast.makeText(ctx, res.getString(R.string.upload_done), Toast.LENGTH_SHORT).show()
+                if (uris.size == 1) {
+                    val msg = if (done == 0) res.getString(R.string.upload_done)
+                    else res.getQuantityString(R.plurals.upload_done_many, done + 1, done + 1)
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                }
             }.onFailure {
                 val msg = if (it is TermSession.TransferCancelled) res.getString(R.string.transfer_cancelled)
                 else res.getString(R.string.upload_failed, it.message ?: it.toString())
                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
             }
             // A cancel or failure stops the rest of the batch too.
-            if (r.isSuccess) uploadUris(uris.drop(1), fallbackName)
+            if (r.isSuccess) uploadUris(uris.drop(1), done + 1, fallbackName)
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        uploadUris(listOf(uri)) { mime ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        uploadUris(uris) { mime ->
             "image." + (mime ?: "image/png").substringAfter('/').substringBefore(';').replace("jpeg", "jpg").ifBlank { "png" }
         }
     }
