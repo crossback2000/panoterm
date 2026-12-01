@@ -23,6 +23,11 @@
     .sel-handle::after { content: ''; position: absolute; top: 0; width: 20px; height: 20px; border-radius: 50%; background: #D0BCFF; }
     #hs::after { right: 22px; border-top-right-radius: 0; }
     #he::after { left: 22px; border-top-left-radius: 0; }
+    /* Near the screen edge the teardrop points inward, so it stays on screen and grabbable. */
+    #hs.flip::after { right: auto; left: 22px; border-top-right-radius: 50%; border-top-left-radius: 0; }
+    #he.flip::after { left: auto; right: 22px; border-top-left-radius: 50%; border-top-right-radius: 0; }
+    /* Caret at the selection end being dragged: the loupe is centred on it. */
+    #caret { position: fixed; left: 0; top: 0; width: 2px; display: none; z-index: 4; pointer-events: none; background: #D0BCFF; border-radius: 1px; }
   </style>
   <script src="xterm.js"></script>
   <script src="addon-fit.js"></script>
@@ -42,6 +47,7 @@
   <div id="wrap"><div id="t"></div></div>
   <div id="hs" class="sel-handle"></div>
   <div id="he" class="sel-handle"></div>
+  <div id="caret"></div>
   <script src="tables.js"></script>
   <script src="term.js"></script>
 </body>

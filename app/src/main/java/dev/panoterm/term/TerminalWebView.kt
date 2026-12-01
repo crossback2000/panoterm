@@ -3,6 +3,7 @@ package dev.panoterm.term
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -365,6 +366,20 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
 
         @JavascriptInterface
         fun magnifyEnd() = main.post { magnifier?.dismiss() }
+
+        /**
+         * Selection handles' touch areas, "l,t,r,b" CSS px separated by ';' ('' = none): kept
+         * out of the system back gesture so a handle at the screen edge can still be dragged.
+         */
+        @JavascriptInterface
+        fun setHandleRects(rects: String) {
+            val d = resources.displayMetrics.density
+            val list = rects.split(';').filter { it.isNotEmpty() }.mapNotNull { r ->
+                val v = r.split(',').mapNotNull { it.toFloatOrNull() }
+                if (v.size == 4) Rect((v[0] * d).toInt(), (v[1] * d).toInt(), (v[2] * d).toInt(), (v[3] * d).toInt()) else null
+            }
+            main.post { if (!destroyed) systemGestureExclusionRects = list }
+        }
 
         @JavascriptInterface
         fun onPasteMenu(x: Float, y: Float) {

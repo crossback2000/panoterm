@@ -53,6 +53,7 @@ function start() {
   const wrap = document.getElementById('wrap');
   const el = document.getElementById('t');
   const hStart = document.getElementById('hs'), hEnd = document.getElementById('he');
+  const caret = document.getElementById('caret');
   term.open(el);
 
   // Renderer (settings → 화면 그리기 방식):
@@ -275,7 +276,8 @@ function start() {
   const LONG_PRESS_MS = 380; // a bit under Android's 400 ms long-press, so hold-then-drag selects
   let sel = null, pressTimer = 0, pressPoint = null;
   // A selection handle being dragged: { fixed: the other end (inclusive cell), dx, dy: finger
-  // offset from the middle of the moved end's cell, x, y: finger, timer: edge auto-scroll }.
+  // offset from the middle of the moved end's cell, x, y: finger, x0: finger x when grabbed,
+  // timer: edge auto-scroll }.
   let handleDrag = null;
   // What the selection means: { p: pressed cell, kind: 'input' | 'block' | '', level: 'word' |
   // 'sentence' | 'paragraph' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
@@ -392,7 +394,7 @@ function start() {
     if (before(p, sel.a)) selectRange(p, sel.b);
     else if (before(sel.b, p)) selectRange(sel.a, p);
     else selectRange(sel.a, sel.b);
-    magnifyCell(p);
+    magnifyAt(p, !before(p, sel.a));
   }
   window.selectAllText = function () {
     smart = { p: smart ? smart.p : null, kind: '', level: 'all', text: null };
@@ -474,15 +476,25 @@ function start() {
   // finger keeps its offset from the cell it grabbed, so the text stays visible above it;
   // near the top / bottom edge the view scrolls on its own.
 
-  // The selection's first and last cell (inclusive), or null.
-  // Loupe over the middle of cell [p] (the end being moved), drawn by Android above it.
-  function magnifyCell(p) {
+  // The end being moved is cell [p]'s left edge (it starts the selection) or its right edge
+  // ([right]): a caret marks that edge and Android's loupe, drawn above, is centred on it.
+  function magnifyAt(p, right) {
     const sc = screenNode();
     if (!sc) return;
     const r = sc.getBoundingClientRect();
     const cw = r.width / term.cols, ch = r.height / term.rows;
-    Bridge.magnify(r.left + (p.col + 0.5) * cw, r.top + (p.row - term.buffer.active.viewportY + 0.5) * ch);
+    const x = r.left + (p.col + (right ? 1 : 0)) * cw, y = r.top + (p.row - term.buffer.active.viewportY) * ch;
+    caret.style.height = ch.toFixed(1) + 'px';
+    caret.style.transform = 'translate(' + (x - 1).toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    caret.style.display = 'block';
+    Bridge.magnify(x, y + ch / 2);
   }
+  function endMagnify() {
+    caret.style.display = 'none';
+    Bridge.magnifyEnd();
+  }
+
+  // The selection's first and last cell (inclusive), or null.
   function selEnds() {
     const pos = term.hasSelection() && term.getSelectionPosition();
     if (!pos) return null;
@@ -491,45 +503,80 @@ function start() {
     if (ey < pos.start.y) return null;
     return { s: { col: pos.start.x, row: pos.start.y }, e: { col: Math.min(ex, term.cols - 1), row: ey } };
   }
-  function putHandle(h, vr, x, r, ch, w) {
-    if (vr < 0 || vr >= term.rows || x < w.left - 1 || x > w.right + 1) { h.style.display = 'none'; return; }
+  // Places handle [h] with its point at ([x], bottom of visible row [vr]); returns its touch
+  // area as "l,t,r,b" (CSS px), or '' when hidden. [flip]: teardrop would leave the screen.
+  function putHandle(h, vr, x, r, ch, w, flip) {
+    if (vr < 0 || vr >= term.rows || x < w.left - 1 || x > w.right + 1) { h.style.display = 'none'; return ''; }
+    const y = r.top + (vr + 1) * ch;
     h.style.display = 'block';
-    h.style.transform = 'translate(' + (x - 22).toFixed(1) + 'px,' + (r.top + (vr + 1) * ch).toFixed(1) + 'px)';
+    h.classList.toggle('flip', flip);
+    h.style.transform = 'translate(' + (x - 22).toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    return [x - 26, y - 4, x + 26, y + 48].map(Math.round).join(',');
   }
+  let gestureRects = '';
   function placeHandles() {
     const ends = sel || pinch ? null : selEnds();
     const sc = screenNode();
-    if (!ends || !sc) { hStart.style.display = 'none'; hEnd.style.display = 'none'; return; }
-    const r = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-    const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
-    putHandle(hStart, ends.s.row - vy, r.left + ends.s.col * cw, r, ch, w);
-    putHandle(hEnd, ends.e.row - vy, r.left + (ends.e.col + 1) * cw, r, ch, w);
+    let rects = '';
+    if (!ends || !sc) { hStart.style.display = 'none'; hEnd.style.display = 'none'; }
+    else {
+      const r = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
+      const xs = r.left + ends.s.col * cw, xe = r.left + (ends.e.col + 1) * cw;
+      rects = [putHandle(hStart, ends.s.row - vy, xs, r, ch, w, xs - 24 < w.left),
+               putHandle(hEnd, ends.e.row - vy, xe, r, ch, w, xe + 24 > w.right)].filter(Boolean).join(';');
+    }
+    // Keep Android's edge back gesture off the handles (a handle at column 0 sits in its zone).
+    if (rects !== gestureRects) { gestureRects = rects; Bridge.setHandleRects(rects); }
   }
   wrap.addEventListener('scroll', function () { if (term.hasSelection()) placeHandles(); }, { passive: true });
   term.onResize(function () { requestAnimationFrame(placeHandles); });
 
+  // A finger this close (CSS px) to the left / right screen edge means the first / last
+  // visible column: with the grab offset, the edge cells were otherwise out of reach. Only
+  // once the finger has moved that way, so a handle grabbed near the edge doesn't jump.
+  const EDGE_PX = 28;
+  function nearEdge(d) {
+    return d.x < EDGE_PX && d.x < d.x0 ? -1 : d.x > wrap.clientWidth - EDGE_PX && d.x > d.x0 ? 1 : 0;
+  }
   function dragHandle() {
     const d = handleDrag;
-    const p = cellAt({ clientX: d.x - d.dx, clientY: d.y - d.dy });
-    if (before(p, d.fixed)) selectRange(p, d.fixed);
-    else selectRange(d.fixed, p);
-    magnifyCell(p);
+    const edge = nearEdge(d);
+    let x = d.x - d.dx;
+    if (edge < 0) x = Math.min(x, 0);
+    else if (edge > 0) x = Math.max(x, wrap.clientWidth - 1);
+    const p = cellAt({ clientX: x, clientY: d.y - d.dy });
+    if (before(p, d.fixed)) { selectRange(p, d.fixed); magnifyAt(p, false); }
+    else { selectRange(d.fixed, p); magnifyAt(p, true); }
   }
-  // Edge auto-scroll. The handle hangs below its row, so the bottom zone is judged by the
-  // finger itself (it can't reach below the view), the top one by the row it points at.
+  // Edge auto-scroll: { v: rows, h: columns } direction (-1, 0, 1). The handle hangs below its
+  // row, so the bottom zone is judged by the finger itself (it can't reach below the view),
+  // the top one by the row it points at. Sideways only when the terminal is wider than the view.
+  function edgeDirs(d, r, ch) {
+    const bottom = Math.min(r.bottom, wrap.clientHeight - bottomInset);
+    const v = term.buffer.active.type !== 'normal' ? 0
+      : d.y - d.dy < r.top + ch / 2 ? -1 : d.y > bottom - Math.max(ch, 28) ? 1 : 0;
+    const edge = nearEdge(d);
+    const h = edge < 0 && wrap.scrollLeft > 0 ? -1
+      : edge > 0 && wrap.scrollLeft < wrap.scrollWidth - wrap.clientWidth - 1 ? 1 : 0;
+    return { v: v, h: h };
+  }
   function handleEdgeScroll() {
     const d = handleDrag;
     const sc = screenNode();
     if (!d || !sc) return;
-    const r = sc.getBoundingClientRect(), ch = r.height / term.rows;
-    const bottom = Math.min(r.bottom, wrap.clientHeight - bottomInset);
-    const dir = d.y - d.dy < r.top + ch / 2 ? -1 : d.y > bottom - Math.max(ch, 28) ? 1 : 0;
-    if (!dir || term.buffer.active.type !== 'normal') { clearInterval(d.timer); d.timer = 0; return; }
+    const geo = function () { const r = sc.getBoundingClientRect(); return { r: r, cw: r.width / term.cols, ch: r.height / term.rows }; };
+    let g = geo(), e = edgeDirs(d, g.r, g.ch);
+    if (!e.v && !e.h) { clearInterval(d.timer); d.timer = 0; return; }
     if (d.timer) return;
     const t0 = performance.now();
     d.timer = setInterval(function () {
       if (handleDrag !== d) { clearInterval(d.timer); return; }
-      term.scrollLines(dir * (performance.now() - t0 > 1500 ? 3 : 1)); // speeds up when held
+      g = geo(); e = edgeDirs(d, g.r, g.ch);
+      if (!e.v && !e.h) { clearInterval(d.timer); d.timer = 0; return; }
+      const n = performance.now() - t0 > 1500 ? 3 : 1; // speeds up when held
+      if (e.v) term.scrollLines(e.v * n);
+      if (e.h) wrap.scrollLeft += e.h * n * g.cw;
       dragHandle();
     }, 60);
   }
@@ -549,12 +596,12 @@ function start() {
       handleDrag = {
         fixed: which === 's' ? ends.e : ends.s,
         dx: t.clientX - (r.left + (m.col + 0.5) * cw), dy: t.clientY - (r.top + (m.row - vy + 0.5) * ch),
-        x: t.clientX, y: t.clientY, timer: 0
+        x: t.clientX, y: t.clientY, x0: t.clientX, timer: 0
       };
       // Raw cells from here on: the clean input / message text no longer matches.
       smart = { p: smart ? smart.p : m, kind: '', level: 'custom', text: null };
       reportSelection(); // hides the toolbar while dragging
-      magnifyCell(m);
+      magnifyAt(m, which === 'e');
     };
   }
   function onHandleMove(e) {
@@ -569,7 +616,7 @@ function start() {
     e.preventDefault(); e.stopPropagation();
     clearInterval(handleDrag.timer);
     handleDrag = null;
-    Bridge.magnifyEnd();
+    endMagnify();
     reportSelection(); // show the toolbar again
   }
   [[hStart, 's'], [hEnd, 'e']].forEach(function (h) {
@@ -649,7 +696,7 @@ function start() {
     clearTimeout(pressTimer); pressTimer = 0;
     if (sel && e.touches.length === 0) {
       sel = null; pan = null;
-      Bridge.magnifyEnd();
+      endMagnify();
       reportSelection(); // drag finished: show the toolbar
       e.preventDefault(); e.stopPropagation();
       return;
