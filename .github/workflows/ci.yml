@@ -53,3 +53,25 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
+
+  # Every new commit must carry a GitHub noreply address as author and committer, so no personal
+  # email ends up in the public history again (see GitHub → Settings → Emails).
+  emails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Commit emails are noreply
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$HEAD"; else range="$BASE..$HEAD"; fi
+          bad=$(git log --format='%h %ae %ce' "$range" | awk '{for (i = 2; i <= 3; i++) if ($i !~ /@users\.noreply\.github\.com$/ && $i != "noreply@github.com") { print $1; break }}')
+          if [ -n "$bad" ]; then
+            echo "::error::These commits use an email that is not a GitHub noreply address (change it with git config user.email):"
+            echo "$bad"
+            exit 1
+          fi
