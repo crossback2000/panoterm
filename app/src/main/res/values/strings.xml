@@ -215,6 +215,8 @@
     <string name="copy">Copy</string>
     <string name="sel_type">Type</string>
     <string name="select_all">Select all</string>
+    <string name="sel_line">Select line</string>
+    <string name="sel_block">Select message</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="term_engine_restarted">The terminal view restarted and lost the previous screen contents</string>
     <string name="hangul_indicator">한</string>

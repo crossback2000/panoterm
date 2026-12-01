@@ -330,15 +330,23 @@ fun TerminalScreen(
                 toolbar.hide()
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             }
-            override fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?) {
+            override fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String) {
                 hasSelection = active
                 if (!active || dragging || rect == null) { toolbar.hide(); return }
                 val items = mutableListOf<Pair<String, () -> Unit>>(
                     res.getString(R.string.copy) to { copySelection(); terminal.view.value.clearSelectionText() },
                 )
                 if (clipboardHasText()) items += res.getString(R.string.key_paste) to { terminal.view.value.clearSelectionText(); paste() }
-                items += res.getString(R.string.sel_type) to { typeSelection() }
-                items += res.getString(R.string.select_all) to { terminal.view.value.selectAllText() }
+                // Typing back what is already in the input box makes no sense.
+                if (kind != "input") items += res.getString(R.string.sel_type) to { typeSelection() }
+                // The next, larger selection, named after what it selects.
+                val nextLabel = when (next) {
+                    "line" -> R.string.sel_line
+                    "block" -> R.string.sel_block
+                    "all" -> R.string.select_all
+                    else -> null
+                }
+                if (nextLabel != null) items += res.getString(nextLabel) to { terminal.view.value.expandSelection() }
                 toolbar.show(terminal.view.value, rect, items)
             }
             override fun onPasteMenu(x: Int, y: Int) {

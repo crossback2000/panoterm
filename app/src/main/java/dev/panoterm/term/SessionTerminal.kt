@@ -25,7 +25,7 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         fun onTables(count: Int)
         fun onGesture(name: String)
         fun onSelectStart()
-        fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?)
+        fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String)
         fun onPasteMenu(x: Int, y: Int)
         /** The terminal had to be re-created and its previous contents are lost. */
         fun onRendererGone()
@@ -53,9 +53,9 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             ui?.onPrompt(prompt)
         }
         override fun onTables(count: Int) { tables = count; ui?.onTables(count) }
-        override fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?) {
+        override fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String) {
             selected = active
-            ui?.onSelection(active, dragging, rect)
+            ui?.onSelection(active, dragging, rect, kind, next)
         }
         override fun onRendererGone() {
             // Rare (the renderer was killed or crashed): the emulator state is gone with it.

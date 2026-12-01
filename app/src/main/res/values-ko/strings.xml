@@ -211,7 +211,9 @@
     <string name="share_no_hosts">보낼 호스트가 없습니다. 먼저 호스트를 추가하세요.</string>
     <string name="copy">복사</string>
     <string name="sel_type">입력</string>
-    <string name="select_all">전체 선택</string>
+    <string name="select_all">모두 선택</string>
+    <string name="sel_line">줄 선택</string>
+    <string name="sel_block">답변 선택</string>
     <string name="clipboard_empty">클립보드가 비어 있습니다</string>
     <string name="term_engine_restarted">터미널 화면 엔진이 다시 시작되어 이전 화면 내용을 잃었습니다</string>
     <string name="hangul_indicator">한</string>

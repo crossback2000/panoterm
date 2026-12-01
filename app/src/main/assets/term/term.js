@@ -266,10 +266,16 @@ function start() {
   }
 
   // ---------- long-press text selection ----------
-  // xterm.js has no touch selection. Long-press selects the word under the finger,
-  // dragging (without lifting) extends it, and the edges auto-scroll.
+  // xterm.js has no touch selection. Long-press selects the word under the finger (in Claude
+  // Code's input box: everything typed there), dragging (without lifting) selects from that
+  // word instead, and the edges auto-scroll. The toolbar's next step grows the selection:
+  // word → line → Claude message → everything.
   const LONG_PRESS_MS = 380; // a bit under Android's 400 ms long-press, so hold-then-drag selects
   let sel = null, pressTimer = 0, pressPoint = null;
+  // What the selection means: { p: pressed cell, kind: 'input' | 'block' | '', level: 'word' |
+  // 'line' | 'block' | 'all' | 'input' | 'custom', text: clean text to copy instead of the raw
+  // cells, or null }. Null when there is no selection.
+  let smart = null;
 
   function cellAt(t) {
     const sc = screenNode();
@@ -297,11 +303,61 @@ function start() {
   function selectRange(s, e) {
     term.select(s.col, s.row, (e.row - s.row) * term.cols + (e.col - s.col) + 1);
   }
+  // Rows [from, to) as text, for the PanoText helpers.
+  function rowsText(from, to) {
+    const out = [];
+    for (let y = from; y < to; y++) out.push(rowText(y));
+    return out;
+  }
+  function rowsWindow(row, above, below) {
+    const from = Math.max(0, row - above), to = Math.min(term.buffer.active.length, row + below + 1);
+    return { from: from, rows: rowsText(from, to) };
+  }
+  // Claude Code's input box around [row] with something typed in it (the dim "Try …" hint
+  // shown when it is empty doesn't count): { start, end, text } in buffer rows, or null.
+  function inputBoxAt(row) {
+    const w = rowsWindow(row, 64, 64);
+    const r = PanoText.claudeInput(w.rows, row - w.from, term.cols);
+    if (!r) return null;
+    const line = term.buffer.active.getLine(w.from + r.start);
+    if (line) {
+      let x = 0, seenMark = false;
+      for (; x < term.cols; x++) {
+        const c = line.getCell(x);
+        const ch = c ? c.getChars() : '';
+        if (!seenMark) { if (ch === '❯' || ch === '>') seenMark = true; continue; }
+        if (ch && ch.trim()) { if (c.isDim()) return null; break; }
+      }
+    }
+    return { start: w.from + r.start, end: w.from + r.end, text: r.text };
+  }
+  function blockAt(row) {
+    const w = rowsWindow(row, 1500, 500);
+    const r = PanoText.claudeBlock(w.rows, row - w.from);
+    return r && { start: w.from + r.start, end: w.from + r.end, text: r.text };
+  }
+  function logicalRows(row) {
+    const buf = term.buffer.active;
+    let s = row, e = row;
+    while (s > 0 && buf.getLine(s) && buf.getLine(s).isWrapped) s--;
+    while (buf.getLine(e + 1) && buf.getLine(e + 1).isWrapped) e++;
+    return { start: s, end: e };
+  }
+
   function beginSelect() {
     pressTimer = 0;
     if (!pressPoint || (pan && pan.dir)) return;
     stopFling(); setOffset(0);
     const p = cellAt(pressPoint);
+    const box = inputBoxAt(p.row);
+    if (box) {
+      sel = { a: p, b: p, p: p, input: true };
+      smart = { p: p, kind: 'input', level: 'input', text: box.text };
+      term.selectLines(box.start, box.end);
+      pan = null;
+      Bridge.onSelectStart();
+      return;
+    }
     const line = term.buffer.active.getLine(p.row);
     if (!line || !isWordCell(line, p.col)) {
       // Long-press on blank space: offer paste there instead of selecting a blank.
@@ -311,35 +367,85 @@ function start() {
     }
     const w = wordAt(p);
     sel = { a: w.s, b: w.e };
+    smart = { p: p, kind: '', level: 'word', text: null };
     selectRange(w.s, w.e);
     pan = null;
     Bridge.onSelectStart();
   }
   function extendSelect(t) {
     const p = cellAt(t);
+    if (sel.input) {
+      // Held in the input box and now dragging: select a part of it, from the pressed word.
+      if (p.row === sel.p.row && p.col === sel.p.col) return;
+      const w = wordAt(sel.p);
+      sel = { a: w.s, b: w.e };
+    }
+    smart = { p: smart ? smart.p : p, kind: '', level: 'custom', text: null };
     if (p.vr === 0) term.scrollLines(-1);
     else if (p.vr === term.rows - 1) term.scrollLines(1);
     if (before(p, sel.a)) selectRange(p, sel.b);
     else if (before(sel.b, p)) selectRange(sel.a, p);
     else selectRange(sel.a, sel.b);
   }
-  window.selectAllText = function () { term.selectAll(); };
-  window.clearSelectionText = function () { term.clearSelection(); };
+  window.selectAllText = function () {
+    smart = { p: smart ? smart.p : null, kind: '', level: 'all', text: null };
+    term.selectAll();
+  };
+  window.clearSelectionText = function () { smart = null; term.clearSelection(); };
+
+  // The next, larger selection the toolbar offers: { level, start, end, text } or null.
+  // Line and message only count when they hold more than what is selected now.
+  function squash(s) { return s.replace(/\s+/g, ''); }
+  let nextCache = { key: '', val: null };
+  function nextSelection() {
+    if (!term.hasSelection() || !smart || smart.kind === 'input' || smart.level === 'all') return null;
+    const pos = term.getSelectionPosition();
+    if (!pos) return null;
+    // Scrolling re-reports the selection: don't re-read the rows each time.
+    const key = [pos.start.x, pos.start.y, pos.end.x, pos.end.y, smart.level, term.buffer.active.length].join();
+    if (nextCache.key !== key) nextCache = { key: key, val: computeNext(pos) };
+    return nextCache.val;
+  }
+  function computeNext(pos) {
+    const top = pos.start.y;
+    const bottom = pos.end.x === 0 && pos.end.y > pos.start.y ? pos.end.y - 1 : pos.end.y;
+    const cur = squash(term.getSelection());
+    const cands = [];
+    if (smart.p) {
+      const l = logicalRows(smart.p.row);
+      cands.push({ level: 'line', start: l.start, end: l.end, text: null });
+      const b = blockAt(smart.p.row);
+      if (b) cands.push({ level: 'block', start: b.start, end: b.end, text: b.text });
+    }
+    for (const c of cands) {
+      if (c.start <= top && c.end >= bottom && squash(rowsText(c.start, c.end + 1).join('')) !== cur) return c;
+    }
+    return { level: 'all' };
+  }
+  window.expandSelection = function () {
+    const n = nextSelection();
+    if (!n) return;
+    if (n.level === 'all') { window.selectAllText(); return; }
+    smart = { p: smart.p, kind: n.level === 'block' ? 'block' : '', level: n.level, text: n.text };
+    term.selectLines(n.start, n.end);
+  };
 
   // Selection state for the native copy/paste toolbar: the selected area in CSS px (clamped to
   // the visible rows) and whether the finger is still dragging it (toolbar hidden meanwhile).
   function reportSelection() {
     const pos = term.hasSelection() && term.getSelectionPosition();
     const sc = screenNode();
-    if (!pos || !sc) { Bridge.onSelection(false, false, 0, 0, 0, 0); return; }
+    if (!pos || !sc) { smart = null; Bridge.onSelection(false, false, 0, 0, 0, 0, '', ''); return; }
     const r = sc.getBoundingClientRect();
     const cw = r.width / term.cols, ch = r.height / term.rows, vy = term.buffer.active.viewportY;
     const clamp = function (y) { return Math.max(0, Math.min(term.rows - 1, y - vy)); };
     const top = clamp(pos.start.y), bottom = clamp(pos.end.y);
     const oneLine = pos.start.y === pos.end.y;
+    const next = sel ? null : nextSelection();
     Bridge.onSelection(true, !!sel,
       r.left + (oneLine ? pos.start.x : 0) * cw, r.top + top * ch,
-      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch);
+      r.left + (oneLine ? pos.end.x : term.cols) * cw, r.top + (bottom + 1) * ch,
+      smart ? smart.kind : '', next ? next.level : '');
   }
   term.onSelectionChange(reportSelection);
   term.onScroll(function () { if (term.hasSelection()) reportSelection(); });
@@ -419,7 +525,7 @@ function start() {
       return;
     }
     // A plain tap dismisses the selection (and its toolbar).
-    if (e.touches.length === 0 && pan && !pan.dir && term.hasSelection()) term.clearSelection();
+    if (e.touches.length === 0 && pan && !pan.dir && term.hasSelection()) { smart = null; term.clearSelection(); }
     if (pinch && e.touches.length < 2) {
       el.style.transform = '';
       const p = pinch;
@@ -478,7 +584,9 @@ function start() {
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     term.write(u8, afterWrite);
   };
-  window.getSelectionText = function () { return term.getSelection(); };
+  window.getSelectionText = function () {
+    return smart && smart.text != null && term.hasSelection() ? smart.text : term.getSelection();
+  };
 
   // Text of the current input line up to the cursor (soft-wrapped rows joined): used by
   // the autocomplete to see what is being typed.
