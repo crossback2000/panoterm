@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -61,7 +62,8 @@ private const val PREVIEW_LINES = 300
 /**
  * Bug report: the user sees exactly what will be sent (already redacted), then opens a GitHub
  * issue with it filled in. The whole report and the screenshot can't go through the link, so
- * they are saved to Downloads / Pictures and the issue's attachment field names them.
+ * they are saved together to Downloads/PanoTerm; a short guide (until "don't show again") and a
+ * line in the issue's Attachments field tell the user how to add them.
  *
  * [screenshot]: opened from the terminal, which captured itself just before (see [Attachments]).
  */
@@ -80,6 +82,35 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
     var shot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var includeShot by remember { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
+    /** Files saved, link ready: the attach guide is showing before the browser opens. */
+    var guide by remember { mutableStateOf<PendingIssue?>(null) }
+    val guidePrefs = remember { ctx.getSharedPreferences(GUIDE_PREFS, Context.MODE_PRIVATE) }
+
+    fun open(p: PendingIssue) {
+        runCatching { openInBrowser(ctx, p.link.url) }
+            .onSuccess {
+                if (p.clearCrash) DiagLog.clearCrash()
+                val msg = when {
+                    p.files > 0 -> res.getString(R.string.bug_files_saved)
+                    !p.link.complete -> res.getString(R.string.bug_truncated)
+                    else -> null
+                }
+                if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            }
+            .onFailure { Toast.makeText(ctx, res.getString(R.string.no_browser), Toast.LENGTH_LONG).show() }
+    }
+
+    guide?.let { p ->
+        AttachGuideDialog(
+            files = p.files,
+            onOpen = { dontShowAgain ->
+                if (dontShowAgain) guidePrefs.edit { putBoolean(GUIDE_SEEN, true) }
+                guide = null
+                open(p)
+            },
+            onDismiss = { guide = null },
+        )
+    }
 
     LaunchedEffect(screenshot) {
         if (screenshot) shot = withContext(Dispatchers.IO) {
@@ -141,29 +172,19 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
                     val reportName = "panoterm-report-$stamp.txt"
                     val shotName = "panoterm-screenshot-$stamp.png"
                     val withShot = bmp != null && includeShot
-                    // The whole report (the link can only carry the newest log lines) and the screenshot.
-                    val (reportSaved, shotSaved) = withContext(Dispatchers.IO) {
+                    // The whole report (the link can only carry the newest log lines) and the
+                    // screenshot, side by side in Downloads/PanoTerm so the picker shows both on top.
+                    val files = withContext(Dispatchers.IO) {
                         val a = Attachments.saveToDownloads(ctx, reportName, "text/plain", r.full().toByteArray())
                         val b = withShot && runCatching { Attachments.screenshotFile(ctx).readBytes() }.getOrNull()
-                            ?.let { Attachments.saveToPictures(ctx, shotName, it) } == true
-                        a to b
+                            ?.let { Attachments.saveToDownloads(ctx, shotName, "image/png", it) } == true
+                        listOf(a, b).count { it }
                     }
                     val title = if (includeCrash) r.crash?.let { crashTitle(it) } else null
-                    // Where the files are is in the toast and the form's Attachments field, not the
-                    // link: the link has to stay short (see BugReport.issueUrl).
-                    val link = BugReport.issueUrl(r, title)
+                    val hint = if (files > 0) res.getQuantityString(R.plurals.bug_attach_hint, files, files) else null
+                    val p = PendingIssue(BugReport.issueUrl(r, title, hint), files, includeCrash)
                     sending = false
-                    runCatching { openInBrowser(ctx, link.url) }
-                        .onSuccess {
-                            if (includeCrash) DiagLog.clearCrash()
-                            val msg = when {
-                                reportSaved || shotSaved -> res.getString(R.string.bug_files_saved)
-                                !link.complete -> res.getString(R.string.bug_truncated)
-                                else -> null
-                            }
-                            if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                        }
-                        .onFailure { Toast.makeText(ctx, res.getString(R.string.no_browser), Toast.LENGTH_LONG).show() }
+                    if (files > 0 && !guidePrefs.getBoolean(GUIDE_SEEN, false)) guide = p else open(p)
                 }
             }) { Text(stringResource(R.string.bug_open_issue)) }
             Text(stringResource(R.string.bug_attach_note), style = MaterialTheme.typography.bodySmall)
@@ -197,6 +218,32 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
             }) { Text(stringResource(R.string.bug_clear)) }
         }
     }
+}
+
+private class PendingIssue(val link: BugReport.IssueLink, val files: Int, val clearCrash: Boolean)
+
+private const val GUIDE_PREFS = "bug_report"
+private const val GUIDE_SEEN = "attachGuideSeen"
+
+/** How to add the saved files, shown before the browser opens (GitHub can't take them via a link). */
+@Composable
+private fun AttachGuideDialog(files: Int, onOpen: (dontShowAgain: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var dontShow by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bug_guide_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(pluralStringResource(R.plurals.bug_guide_body, files, files))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = dontShow, onCheckedChange = { dontShow = it })
+                    Text(stringResource(R.string.bug_guide_dont_show), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onOpen(dontShow) }) { Text(stringResource(R.string.bug_guide_open)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 @Composable

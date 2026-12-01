@@ -417,8 +417,17 @@
     <string name="bug_open_issue">GitHub 이슈 열기</string>
     <string name="bug_include_screenshot">스크린샷 포함</string>
     <string name="bug_screenshot_warning">이 화면을 열기 직전의 화면이 그대로 들어가요(가려지지 않아요). 보이면 안 되는 내용이 있으면 빼 주세요.</string>
-    <string name="bug_attach_note">전체 보고서와 스크린샷은 다운로드/PanoTerm, 사진/PanoTerm 폴더에 저장돼요. GitHub은 링크로 파일을 받을 수 없어서, 이슈의 \'첨부\' 칸에서 두 파일을 골라 주세요. 고르는 화면에서 가장 최근 파일이에요.</string>
-    <string name="bug_files_saved">첨부할 파일을 저장했어요. 이슈의 \'첨부\' 칸에서 골라 주세요(다운로드·사진의 PanoTerm 폴더).</string>
+    <string name="bug_attach_note">전체 보고서와 스크린샷은 다운로드/PanoTerm 폴더에 함께 저장돼요. GitHub은 링크로 파일을 받을 수 없어서, 이슈의 \'첨부\' 칸에서 골라 주세요. 고르는 화면에서 가장 최근 파일이에요.</string>
+    <string name="bug_files_saved">첨부할 파일을 저장했어요. 맨 아래 \'첨부\' 칸에서 골라 주세요(다운로드/PanoTerm).</string>
+    <plurals name="bug_attach_hint">
+        <item quantity="other">👇 아래 \'Paste, drop, or click to add files\'를 눌러 최근 파일 맨 위 %d개를 고르세요</item>
+    </plurals>
+    <string name="bug_guide_title">파일 첨부하는 법</string>
+    <plurals name="bug_guide_body">
+        <item quantity="other">GitHub은 링크로 파일을 받지 못해서, 저장해 둔 파일 %d개는 직접 올려야 해요.\n\n1. 열리는 양식 맨 아래 \'첨부\' 칸으로 내려가요.\n2. 칸 아래 \'Paste, drop, or click to add files\'를 눌러요.\n3. 파일 고르는 화면의 최근 항목 맨 위에 있는 panoterm 파일을 골라요. 두 개면 하나를 길게 눌러 함께 선택해요.</item>
+    </plurals>
+    <string name="bug_guide_dont_show">다시 보지 않기</string>
+    <string name="bug_guide_open">GitHub 열기</string>
     <string name="bug_preview">보낼 내용</string>
     <plurals name="bug_preview_tail">
         <item quantity="other">기록 %2$d줄 중 마지막 %1$d줄 (저장한 파일에는 전부 들어가요)</item>

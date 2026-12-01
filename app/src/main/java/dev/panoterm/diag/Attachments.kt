@@ -15,8 +15,8 @@ import kotlin.concurrent.thread
 
 /**
  * Files for a bug report. GitHub cannot take attachments through a link, so the app saves them
- * where the issue page's file picker finds them first (Downloads, Pictures) and names them in
- * the issue's attachment field.
+ * together in Downloads/PanoTerm, where the issue page's file picker shows them side by side
+ * among the newest files, and the issue's Attachments field points to the upload control.
  */
 object Attachments {
     const val FOLDER = "PanoTerm"
@@ -51,10 +51,6 @@ object Attachments {
     /** Saves to Downloads/PanoTerm (no permission needed for the app's own files). */
     fun saveToDownloads(ctx: Context, name: String, mime: String, data: ByteArray): Boolean =
         insert(ctx, MediaStore.Downloads.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DOWNLOADS, name, mime, data)
-
-    /** Saves to Pictures/PanoTerm, where the photo picker shows it among the newest. */
-    fun saveToPictures(ctx: Context, name: String, data: ByteArray): Boolean =
-        insert(ctx, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_PICTURES, name, "image/png", data)
 
     private fun insert(ctx: Context, collection: android.net.Uri, dir: String, name: String, mime: String, data: ByteArray): Boolean =
         runCatching {
