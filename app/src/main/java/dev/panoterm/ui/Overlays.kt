@@ -68,8 +68,8 @@ fun d2Coding(): FontFamily {
     return remember {
         runCatching {
             FontFamily(
-                Font("term/fonts/D2Coding-Regular.ttf", ctx.assets, FontWeight.Normal),
-                Font("term/fonts/D2Coding-Bold.ttf", ctx.assets, FontWeight.Bold),
+                Font("fonts/D2Coding-Regular.ttf", ctx.assets, FontWeight.Normal),
+                Font("fonts/D2Coding-Bold.ttf", ctx.assets, FontWeight.Bold),
             )
         }.getOrDefault(FontFamily.Monospace)
     }

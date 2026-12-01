@@ -41,7 +41,7 @@ No ads, payments, accounts, cloud sync or usage analytics. All data stays on the
 | **Reader mode** (`📖`) | Shows the agent's last reply in large type; tables are unfolded into `▸ field: value` lists per row. |
 | **Search output** (`🔍`) | Finds text in past output and jumps to it (▲ older, ▼ newer). Inside tmux it searches tmux's whole history with tmux's copy-mode search. An all-lowercase query ignores case. |
 | **Bundled D2Coding font** | Hangul is exactly two Latin cells wide, so tables mixing Korean text stay aligned. |
-| **GPU rendering** | Renders with WebGL by default and falls back to DOM on devices without it. Pixel-smooth inertial scrolling. |
+| **Native rendering** | The terminal emulator is implemented in Kotlin and drawn with Canvas. It is a faithful port of xterm.js 6.0.0, so screens are interpreted the same, without a WebView. Pixel-smooth inertial scrolling. |
 
 ### AI agent workflow
 
@@ -81,7 +81,7 @@ No ads, payments, accounts, cloud sync or usage analytics. All data stays on the
 ┌──────────────────────────────────────────────────────────────┐
 │ Android app (Kotlin, Jetpack Compose)                        │
 │  ├─ UI · keyboard input (ImeMirror) · notifications · service │
-│  ├─ Terminal rendering: xterm.js (WebView, WebGL/DOM)         │
+│  ├─ Terminal: Kotlin emulator (xterm.js 6 port) + Canvas      │
 │  └─ Key storage: Android Keystore (StrongBox / TEE)           │
 │                    ↕ JNI (gomobile bind)                      │
 │ Go core (core.aar)                                            │
@@ -197,7 +197,7 @@ Without a hardware keyboard, use the on-screen key row. The default set is Tab, 
 
 **Settings → Report a bug** (or **⋮ → Report a bug** in the terminal) opens a new GitHub issue with the environment and the app's recent activity log filled in. You see everything before it is sent, and the issue is posted from your own GitHub account; the app itself sends nothing anywhere.
 
-- **Detailed log** (on by default): connects, disconnects and reconnects, Tailscale state and backend log, network changes, renderer fallbacks, notifications, updates, errors and finer-grained events. Up to about 8 MB, rotating, on the device.
+- **Detailed log** (on by default): connects, disconnects and reconnects, Tailscale state and backend log, network changes, terminal emulator errors, notifications, updates, errors and finer-grained events. Up to about 8 MB, rotating, on the device.
 - Turning detailed logging off (in the bug report screen) keeps only state changes and errors, up to about 1 MB.
 - **Crashes**: the stack trace is saved, and the next start offers to report it.
 - **Hidden**: server addresses, host and user names, tmux session names, tailnet names and IP addresses, e-mail addresses, URLs, Tailscale keys and private keys. Terminal contents and typed commands are never recorded.
@@ -248,7 +248,7 @@ UI strings live in `app/src/main/res/values/strings.xml` (English, default) and 
 
 ### Third-party assets
 
-xterm.js, D2Coding and license texts are checked in. Run `scripts/fetch-assets.ps1` when upgrading them, and `scripts/gen-go-licenses.ps1` when Go dependencies change.
+D2Coding and license texts are checked in. Run `scripts/fetch-assets.ps1` when changing them, and `scripts/gen-go-licenses.ps1` when Go dependencies change.
 
 ---
 
@@ -280,16 +280,18 @@ core/                    Go core (gomobile → app/libs/core.aar)
   netenv*.go             Android network information bridge
 app/src/main/
   java/dev/panoterm/     Android app (Kotlin, Compose)
-    term/                terminal sessions, input handling, autocomplete, output scanning
+    term/                terminal sessions, the screen (TerminalView), input handling, autocomplete, output scanning
+    term/vt/             terminal emulator (Kotlin port of xterm.js 6.0.0)
     ui/                  screens (hosts, terminal, file browser, settings, ...)
     data/                settings, hosts, key store, backup
     net/                 Tailscale state, updates
     diag/                activity log, crash record, bug reports (redaction)
   res/values*/           UI strings (English default, Korean)
-  assets/term/           xterm.js page, table detection, D2Coding
+  assets/fonts/          D2Coding
   assets/licenses/       open source license texts
 extras/                  server-side scripts (Claude notifications)
 scripts/                 build, asset and license scripts
+tools/vt-reference/      xterm.js reference tooling for verifying the emulator (differential test data, recordings, fuzzing)
 release-notes/           per-version change notes
 ```
 

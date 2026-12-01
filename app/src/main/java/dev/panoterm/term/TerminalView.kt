@@ -1,0 +1,1530 @@
+package dev.panoterm.term
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Magnifier
+import androidx.core.graphics.withScale
+import androidx.core.net.toUri
+import dev.panoterm.term.vt.Bg
+import dev.panoterm.term.vt.CellData
+import dev.panoterm.term.vt.Content
+import dev.panoterm.term.vt.Fg
+import dev.panoterm.term.vt.Marker
+import dev.panoterm.term.vt.Terminal
+import java.util.ArrayDeque
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/** A table extracted from the terminal buffer for the table lens. */
+data class TermTable(val header: Boolean, val rows: List<List<String>>)
+
+/** Scrollback search result: [count] matches, the shown one is [index] (oldest = 0, -1 = none). */
+data class SearchHit(val count: Int, val index: Int)
+
+/** Claude Code approval prompt detected on screen. */
+data class ApprovalPrompt(val question: String, val options: List<Pair<String, String>>) {
+    /** Identifies this prompt: an answer from a notification is sent only while it is still on screen. */
+    val key: String get() = (question + "\u0000" + options.joinToString("\u0000") { "${it.first}.${it.second}" }).hashCode().toString(16)
+}
+
+/**
+ * The terminal: a native emulator ([Terminal], an exact port of xterm.js 6) drawn with Canvas.
+ * Replaces the former xterm.js WebView with the same behavior: wide view with horizontal pan,
+ * kinetic scrolling with sub-line offset, pinch zoom, two-finger swipe, long-press selection
+ * that grows word → sentence → paragraph → Claude message → all, selection handles with a
+ * loupe, links, the table lens / reader / approval prompt analysis and scrollback search.
+ *
+ * Never takes focus: keyboard input goes through [TerminalInputView] / MainActivity. Main thread only.
+ */
+@SuppressLint("ViewConstructor")
+class TerminalView(ctx: Context) : View(ctx) {
+    interface Callbacks {
+        fun onReady(cols: Int, rows: Int)
+        fun onResize(cols: Int, rows: Int)
+        fun onTermData(bytes: ByteArray)
+        fun onModes(appCursor: Boolean, bracketedPaste: Boolean)
+        fun onTap()
+        fun onFontSize(size: Int)
+        /** [confirm]: the visible text may not be the address (OSC 8 link): ask before opening. */
+        fun onOpenUrl(url: String, confirm: Boolean)
+        fun onPrompt(prompt: ApprovalPrompt?)
+        fun onTables(count: Int)
+        fun onGesture(name: String)
+        /** Long-press started a text selection (for haptic feedback). */
+        fun onSelectStart()
+        /**
+         * Selection changed. [dragging]: the finger is still extending it. [rect]: the selected
+         * area in view pixels (visible part), for placing the copy/paste toolbar. [kind]: "input"
+         * (Claude Code's input box), "block" (a Claude message) or "". [next]: the larger
+         * selection the toolbar can offer ("sentence", "paragraph", "block", "all") or "".
+         */
+        fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String)
+        /** Long-press on blank space at ([x], [y]) view pixels: offer paste. */
+        fun onPasteMenu(x: Int, y: Int)
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float) = v * density
+
+    /** The emulator. Scrollback as the WebView terminal had it. */
+    internal val term = Terminal(80, 24, SCROLLBACK)
+    private val text = TermText(term)
+    private var cb: Callbacks? = null
+    private var ready = false
+    private var destroyed = false
+
+    // ---------- fonts and metrics ----------
+    private var fontSize = 14
+    private var fixedCols = 0
+    private val regular: Typeface = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/D2Coding-Regular.ttf") }.getOrDefault(Typeface.MONOSPACE)
+    private val bold: Typeface = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/D2Coding-Bold.ttf") }.getOrDefault(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD))
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = regular }
+    /** For measuring glyphs only (keeps [textPaint]'s style while a run is being drawn). */
+    private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = regular }
+    private val fillPaint = Paint()
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var cellW = 8f
+    private var cellH = 16f
+    private var baseline = 12f
+    private val padX get() = dp(4f)
+    private val padY get() = dp(2f)
+    /** Glyphs the font draws exactly one / two cells wide (fallback fonts often don't). */
+    private val glyphFits = HashMap<Int, Boolean>()
+
+    // ---------- view state ----------
+    private var bottomInset = 0
+    private var scrollXPos = 0f
+    /** Sub-line scroll offset in px (+ = moved towards newer output). */
+    private var offsetPx = 0f
+    private var focusedTerm = false
+    private var composing = ""
+
+    // Cursor blink (xterm: 600 ms, restarted on output / input).
+    private var blinkOn = true
+    private val blink = object : Runnable {
+        override fun run() {
+            blinkOn = !blinkOn
+            invalidateCursor()
+            main.postDelayed(this, BLINK_MS)
+        }
+    }
+
+    init {
+        isFocusable = false
+        isFocusableInTouchMode = false
+        isSoundEffectsEnabled = false // performClick on a tap must not click
+        isHapticFeedbackEnabled = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        setBackgroundColor(android.graphics.Color.BLACK)
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+        term.listener = object : Terminal.Listener {
+            override fun onData(data: String) { cb?.onTermData(data.toByteArray(Charsets.UTF_8)) }
+            override fun onBinary(data: String) { cb?.onTermData(data.toByteArray(Charsets.ISO_8859_1)) }
+            override fun onResize(cols: Int, rows: Int) {}
+            override fun onScroll(ydisp: Int) { scrolled = true }
+            override fun onColors() { setBackgroundColor(0xFF000000.toInt() or term.theme.background) }
+        }
+        applyFont()
+    }
+
+    fun bind(fontSize: Int, fixedCols: Int, cb: Callbacks) {
+        this.cb = cb
+        this.fontSize = fontSize
+        this.fixedCols = fixedCols
+        applyFont()
+        // Not laid out yet (no screen open): start at the default size; laying out resizes.
+        main.postDelayed({ if (!ready && !destroyed) becomeReady() }, READY_FALLBACK_MS)
+    }
+
+    private fun becomeReady() {
+        if (ready) return
+        ready = true
+        cb?.onReady(term.cols, term.rows)
+        if (pending.isNotEmpty()) scheduleProcess()
+    }
+
+    // =====================================================================================
+    // Output
+    // =====================================================================================
+
+    private val pending = ArrayDeque<ByteArray>()
+    private var pendingOffset = 0
+    private var scheduled = false
+    private var scrolled = false
+    private var lastModes = -1
+
+    /**
+     * Program output. Parsed in time slices (a few ms per frame) so a flood of output never
+     * blocks the UI thread; while the view is off screen it is parsed on a short timer.
+     */
+    fun write(b: ByteArray) {
+        if (b.isEmpty() || destroyed) return
+        pending.add(b)
+        if (ready && !scheduled) scheduleProcess()
+    }
+
+    private fun scheduleProcess() {
+        scheduled = true
+        if (isAttachedToWindow) postOnAnimation(processRunnable) else main.postDelayed(processRunnable, 16)
+    }
+
+    private val processRunnable = Runnable { process() }
+
+    private fun process() {
+        scheduled = false
+        if (destroyed) return
+        val deadline = SystemClock.uptimeMillis() + if (isAttachedToWindow) FRAME_BUDGET_MS else OFFSCREEN_BUDGET_MS
+        val ydispBefore = term.buffer.ydisp
+        val altBefore = term.isAltBuffer
+        var wrote = false
+        while (pending.isNotEmpty()) {
+            val chunk = pending.peekFirst()!!
+            val n = min(PARSE_CHUNK, chunk.size - pendingOffset)
+            try {
+                term.write(chunk, pendingOffset, n)
+            } catch (e: Throwable) {
+                // Never let a parser bug take the app down: note it and carry on with the next bytes.
+                dev.panoterm.diag.DiagLog.w("term", "emulator error: $e")
+            }
+            wrote = true
+            pendingOffset += n
+            if (pendingOffset >= chunk.size) { pending.pollFirst(); pendingOffset = 0 }
+            if (SystemClock.uptimeMillis() >= deadline) break
+        }
+        if (wrote) afterWrite(ydispBefore, altBefore)
+        if (pending.isNotEmpty()) scheduleProcess()
+    }
+
+    private fun afterWrite(ydispBefore: Int, altBefore: Boolean) {
+        val modes = (if (term.applicationCursorKeys) 1 else 0) or (if (term.bracketedPasteMode) 2 else 0)
+        if (modes != lastModes) {
+            lastModes = modes
+            cb?.onModes(term.applicationCursorKeys, term.bracketedPasteMode)
+        }
+        if (term.isAltBuffer != altBefore) clearSelectionInternal(report = true)
+        if (term.buffer.ydisp != ydispBefore || scrolled) {
+            scrolled = false
+            if (selection != null) checkSelectionMarkers()
+            if (hasSelection()) reportSelection()
+        }
+        restartBlink()
+        scheduleAnalyze()
+        requestFrame()
+    }
+
+    // Synchronized output (DECSET 2026): hold the frame until the program ends it, at most 1 s.
+    private var syncTimeoutPosted = false
+    private val syncTimeout = Runnable {
+        syncTimeoutPosted = false
+        if (term.synchronizedOutput) { term.synchronizedOutput = false; invalidate() }
+    }
+
+    private fun requestFrame() {
+        if (term.synchronizedOutput) {
+            if (!syncTimeoutPosted) { syncTimeoutPosted = true; main.postDelayed(syncTimeout, SYNC_TIMEOUT_MS) }
+            return
+        }
+        if (syncTimeoutPosted) { main.removeCallbacks(syncTimeout); syncTimeoutPosted = false }
+        invalidate()
+    }
+
+    // ---------- analysis after output: approval prompt + table count ----------
+
+    private var lastPrompt: ApprovalPrompt? = null
+    private var promptReported = false
+    private var lastTables = -1
+    private val analyzeRunnable = Runnable { analyze() }
+
+    private fun scheduleAnalyze() {
+        main.removeCallbacks(analyzeRunnable)
+        main.postDelayed(analyzeRunnable, ANALYZE_DELAY_MS)
+    }
+
+    private fun analyze() {
+        if (destroyed) return
+        val buf = term.buffer
+        val bottom = buf.ybase + term.rows
+        val view = text.logicalLines(bottom - term.rows, bottom)
+        val p = PanoText.findPrompt(view)?.let { ApprovalPrompt(it.q, it.opts) }
+        if (!promptReported || p != lastPrompt) {
+            promptReported = true
+            lastPrompt = p
+            cb?.onPrompt(p)
+        }
+        val top = buf.ydisp
+        val n = PanoText.findTables(text.logicalLines(top - 60, top + term.rows)).size
+        if (n != lastTables) { lastTables = n; cb?.onTables(n) }
+    }
+
+    // =====================================================================================
+    // Size, font, wide view
+    // =====================================================================================
+
+    private fun applyFont() {
+        textPaint.textSize = fontSize * density
+        textPaint.typeface = regular
+        measurePaint.textSize = textPaint.textSize
+        cellW = textPaint.measureText("W")
+        val fm = textPaint.fontMetrics
+        cellH = ceil(fm.descent - fm.ascent)
+        baseline = -fm.ascent + (cellH - (fm.descent - fm.ascent)) / 2
+        glyphFits.clear()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        doFit()
+    }
+
+    private fun doFit() {
+        if (width <= 0 || height <= 0) return
+        val cols = if (fixedCols > 0) fixedCols else max(10, floor((width - padX * 2) / cellW).toInt())
+        val rows = max(4, floor((height - padY * 2) / cellH).toInt())
+        if (cols != term.cols || rows != term.rows) {
+            clearSelectionInternal(report = true)
+            term.resize(cols, rows)
+            stopFling(); setOffset(0f)
+            if (ready) cb?.onResize(term.cols, term.rows)
+        }
+        clampScrollX()
+        if (!ready) becomeReady()
+        scheduleAnalyze()
+        invalidate()
+    }
+
+    fun setFontSize(n: Int) {
+        if (n == fontSize) return
+        fontSize = n
+        applyFont()
+        doFit()
+    }
+
+    fun setFixedCols(n: Int) {
+        fixedCols = n
+        if (n <= 0) scrollXPos = 0f
+        doFit()
+    }
+
+    /** Height (px) of native bars drawn over the bottom of the terminal: the rows shift up above them. */
+    fun setBottomInset(px: Int) {
+        if (px == bottomInset) return
+        bottomInset = px
+        invalidate()
+        if (hasSelection()) reportSelection()
+    }
+
+    private val contentWidth get() = padX * 2 + term.cols * cellW + dp(10f).let { if (fixedCols > 0) it else 0f }
+    private fun maxScrollX() = max(0f, contentWidth - width)
+    private fun clampScrollX() { scrollXPos = scrollXPos.coerceIn(0f, maxScrollX()) }
+
+    fun panBy(pages: Float) { scrollXPos += pages * width; clampScrollX(); invalidate() }
+
+    /** Wide view: brings the cursor into view horizontally. */
+    fun followCursor() {
+        if (fixedCols <= 0) return
+        val x = padX + term.buffer.x * cellW
+        if (x < scrollXPos + cellW * 2 || x > scrollXPos + width - cellW * 4) {
+            scrollXPos = max(0f, x - width * 0.6f)
+            clampScrollX()
+            invalidate()
+        }
+    }
+
+    /** Vertical shift (px) so the bottom rows stay visible above [bottomInset]. */
+    private fun shiftY(): Float {
+        val used = padY + term.rows * cellH + dp(2f)
+        return max(0f, used - (height - bottomInset))
+    }
+
+    // Screen geometry (view px).
+    private fun screenLeft() = padX - scrollXPos
+    private fun screenTop() = padY - shiftY()
+    private fun cellLeft(col: Int) = screenLeft() + col * cellW
+
+    // =====================================================================================
+    // Drawing
+    // =====================================================================================
+
+    private val cell = CellData()
+    private val runChars = CharArray(4096)
+    private val path = Path()
+    private val tmpRect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val theme = term.theme
+        canvas.drawColor(0xFF000000.toInt() or theme.background)
+        val pinchScale = pinch?.let { if (abs(it.s - 1) > 0.08f) it.s else 1f } ?: 1f
+        if (pinchScale != 1f) { canvas.save(); canvas.scale(pinchScale, pinchScale, 0f, 0f) }
+        val buf = term.buffer
+        val top = screenTop() - offsetPx
+        val left = screenLeft()
+        val firstVisibleCol = max(0, floor((scrollXPos - padX) / cellW).toInt())
+        val lastVisibleCol = min(term.cols - 1, ceil((scrollXPos - padX + width / pinchScale) / cellW).toInt())
+        val extra = if (offsetPx != 0f) 1 else 0
+        val startVr = if (offsetPx < 0) -1 else 0
+        for (vr in startVr until term.rows + extra) {
+            val y = buf.ydisp + vr
+            val line = text.line(y) ?: continue
+            val rowTop = top + vr * cellH
+            if (rowTop > height || rowTop + cellH < 0) continue
+            drawRow(canvas, line, y, rowTop, left, firstVisibleCol, lastVisibleCol)
+        }
+        drawCursor(canvas, top, left)
+        drawComposition(canvas, top, left)
+        if (pinchScale != 1f) canvas.restore()
+        drawHandles(canvas)
+        if (caretVisible) {
+            fillPaint.color = HANDLE_COLOR
+            canvas.drawRect(caretX - dp(1f), caretY, caretX + dp(1f), caretY + cellH, fillPaint)
+        }
+    }
+
+    private class CellColors { var fg = 0; var bg = 0; var drawBg = false }
+    private val colors = CellColors()
+
+    /**
+     * Colors of a cell as xterm.js's WebGL renderer computes them (TextureAtlas,
+     * RectangleRenderer, CellColorResolver): inverse swaps, bold uses the bright palette,
+     * dim halves the opacity, selection blends #4D4D4D, search highlight is amber on black.
+     */
+    private fun resolveColors(fg: Int, bg: Int, selected: Boolean, highlighted: Boolean, out: CellColors) {
+        val theme = term.theme
+        val inverse = fg and Fg.INVERSE != 0
+        val bold = fg and Fg.BOLD != 0
+        var dim = bg and Bg.DIM != 0
+        fun palette(v: Int, mode: Int, isFg: Boolean): Int = when (mode) {
+            dev.panoterm.term.vt.Attr.CM_P16, dev.panoterm.term.vt.Attr.CM_P256 -> {
+                var idx = v and 0xFF
+                if (isFg && bold && idx < 8) idx += 8
+                theme.ansi[idx]
+            }
+            dev.panoterm.term.vt.Attr.CM_RGB -> v and 0xFFFFFF
+            else -> -1
+        }
+        val fgMode = fg and dev.panoterm.term.vt.Attr.CM_MASK
+        val bgMode = bg and dev.panoterm.term.vt.Attr.CM_MASK
+        var fgC: Int
+        var bgC: Int
+        var drawBg: Boolean
+        if (!inverse) {
+            fgC = palette(fg, fgMode, true).let { if (it < 0) theme.foreground else it }
+            bgC = palette(bg, bgMode, false).let { if (it < 0) theme.background else it }
+            drawBg = bgMode != 0
+        } else {
+            // Swapped: the text takes the background color (bold brightens the palette index), the cell the foreground's.
+            fgC = palette(bg, bgMode, true).let { if (it < 0) theme.background else it }
+            bgC = palette(fg, fgMode, false).let { if (it < 0) theme.foreground else it }
+            drawBg = true
+        }
+        if (selected) {
+            bgC = if (inverse || bgMode != 0) blend(bgC, SELECTION_OPAQUE, 0x80 / 255f) else SELECTION_OPAQUE
+            drawBg = true
+            dim = false
+        }
+        if (highlighted) {
+            bgC = 0xFFB300; fgC = 0x000000; drawBg = true
+        }
+        out.fg = (if (dim) 0x80000000.toInt() else 0xFF000000.toInt()) or fgC
+        out.bg = 0xFF000000.toInt() or bgC
+        out.drawBg = drawBg
+    }
+
+    private fun blend(base: Int, over: Int, a: Float): Int {
+        fun ch(s: Int) = (((base shr s) and 255) * (1 - a) + ((over shr s) and 255) * a).roundToInt() and 255
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun drawRow(c: Canvas, line: dev.panoterm.term.vt.BufferLine, y: Int, rowTop: Float, left: Float, firstCol: Int, lastCol: Int) {
+        val cols = min(term.cols, line.length)
+        val light = max(1f, density.roundToInt().toFloat())
+        // 1) backgrounds, merged into runs of one color
+        var runStart = -1
+        var runColor = 0
+        fun flushBg(end: Int) {
+            if (runStart >= 0) {
+                fillPaint.color = runColor
+                c.drawRect(floor(left + runStart * cellW), rowTop, ceil(left + end * cellW), rowTop + cellH, fillPaint)
+            }
+            runStart = -1
+        }
+        for (x in max(0, firstCol - 1)..min(cols - 1, lastCol + 1)) {
+            line.loadCell(x, cell)
+            resolveColors(cell.fg, cell.bg, isSelected(x, y), isHighlighted(x, y), colors)
+            if (!colors.drawBg) { flushBg(x); continue }
+            if (runStart >= 0 && colors.bg == runColor) continue
+            flushBg(x)
+            runStart = x; runColor = colors.bg
+        }
+        flushBg(min(cols, lastCol + 2))
+
+        // 2) text and decorations
+        var x = max(0, firstCol - 1)
+        val end = min(cols - 1, lastCol + 1)
+        val baseY = rowTop + baseline
+        while (x <= end) {
+            line.loadCell(x, cell)
+            val w = cell.getWidth()
+            if (w == 0) { x++; continue }
+            val cp = if (cell.isCombined()) -1 else cell.content and Content.CODEPOINT_MASK
+            resolveColors(cell.fg, cell.bg, isSelected(x, y), isHighlighted(x, y), colors)
+            val fg = colors.fg
+            val attrsFg = cell.fg
+            val attrsBg = cell.bg
+            val cx = left + x * cellW
+            val invisible = attrsFg and Fg.INVISIBLE != 0
+            if (!invisible && (cp > 0x20 || cp == -1)) {
+                if (cp != -1 && BoxDrawing.handles(cp)) {
+                    fillPaint.color = fg
+                    BoxDrawing.draw(c, cp, cx, rowTop, cellW * w, cellH, light, fillPaint)
+                } else {
+                    // A run of simple glyphs with the same style is drawn in one call.
+                    textPaint.color = fg
+                    textPaint.typeface = if (attrsFg and Fg.BOLD != 0) bold else regular
+                    textPaint.textSkewX = if (attrsBg and Bg.ITALIC != 0) -0.25f else 0f
+                    val s = if (cp == -1) cell.combinedData else null
+                    if (s == null && fits(cp, w)) {
+                        var n = 0
+                        var k = x
+                        val style = attrsFg and STYLE_MASK_FG
+                        val styleBg = attrsBg and STYLE_MASK_BG
+                        while (k <= end && n < runChars.size - 2) {
+                            line.loadCell(k, cell)
+                            val kw = cell.getWidth()
+                            if (kw == 0) { k++; continue }
+                            if (cell.isCombined()) break
+                            val kcp = cell.content and Content.CODEPOINT_MASK
+                            if (k != x) {
+                                if (kcp <= 0x20 || BoxDrawing.handles(kcp) || !fits(kcp, kw)) break
+                                if (cell.fg and STYLE_MASK_FG != style || cell.bg and STYLE_MASK_BG != styleBg) break
+                                resolveColors(cell.fg, cell.bg, isSelected(k, y), isHighlighted(k, y), colors)
+                                if (colors.fg != fg) break
+                            }
+                            n += Character.toChars(kcp, runChars, n)
+                            k += kw
+                        }
+                        c.drawText(runChars, 0, n, cx, baseY, textPaint)
+                        drawDecorations(c, attrsFg, attrsBg, cell, line, x, k - x, cx, rowTop, fg)
+                        x = k
+                        continue
+                    } else {
+                        drawGlyph(c, s ?: String(Character.toChars(cp)), cx, baseY, w)
+                    }
+                }
+            }
+            line.loadCell(x, cell)
+            drawDecorations(c, attrsFg, attrsBg, cell, line, x, w, cx, rowTop, fg)
+            x += w
+        }
+    }
+
+    /** Whether the font draws [cp] exactly [w] cells wide (else it is drawn on its own, scaled to fit). */
+    private fun fits(cp: Int, w: Int): Boolean {
+        if (cp in 0x21..0x7E) return true
+        val key = (cp shl 2) or w
+        return glyphFits.getOrPut(key) {
+            val s = String(Character.toChars(cp))
+            measurePaint.hasGlyph(s) && abs(measurePaint.measureText(s) - w * cellW) < 0.5f
+        }
+    }
+
+    private fun drawGlyph(c: Canvas, s: String, x: Float, baseY: Float, w: Int) {
+        val target = w * cellW
+        val m = textPaint.measureText(s)
+        if (m <= target + 0.5f || m <= 0f) {
+            c.drawText(s, x + (target - m) / 2, baseY, textPaint)
+        } else {
+            c.withScale(target / m, 1f, x, baseY) { drawText(s, x, baseY, textPaint) }
+        }
+    }
+
+    private fun drawDecorations(c: Canvas, fg: Int, bg: Int, cellData: CellData, line: dev.panoterm.term.vt.BufferLine, x: Int, cells: Int, cx: Float, rowTop: Float, color: Int) {
+        val underline = run {
+            val ext = if (bg and Bg.HAS_EXTENDED != 0) line.getExtended(x) else null
+            if (ext != null && ext.underlineStyle != dev.panoterm.term.vt.Underline.NONE) ext.underlineStyle
+            else if (fg and Fg.UNDERLINE != 0) dev.panoterm.term.vt.Underline.SINGLE else 0
+        }
+        val strike = fg and Fg.STRIKETHROUGH != 0
+        val over = bg and Bg.OVERLINE != 0
+        if (underline == 0 && !strike && !over) return
+        val t = max(1f, density.roundToInt().toFloat())
+        val w = cells * cellW
+        linePaint.color = color
+        linePaint.strokeWidth = t
+        if (underline != 0) {
+            val ext = if (bg and Bg.HAS_EXTENDED != 0) line.getExtended(x) else null
+            val uc = ext?.underlineColor ?: 0
+            if (uc and dev.panoterm.term.vt.Attr.CM_MASK != 0) {
+                linePaint.color = (color and 0xFF000000.toInt()) or when (uc and dev.panoterm.term.vt.Attr.CM_MASK) {
+                    dev.panoterm.term.vt.Attr.CM_RGB -> uc and 0xFFFFFF
+                    else -> term.theme.ansi[uc and 0xFF]
+                }
+            }
+            val uy = rowTop + cellH - t * 1.5f
+            when (underline) {
+                dev.panoterm.term.vt.Underline.DOUBLE -> { c.drawLine(cx, uy, cx + w, uy, linePaint); c.drawLine(cx, uy - t * 2, cx + w, uy - t * 2, linePaint) }
+                dev.panoterm.term.vt.Underline.CURLY -> {
+                    path.reset()
+                    val amp = t * 1.2f
+                    var px = cx
+                    path.moveTo(px, uy)
+                    val step = max(2f, cellW / 2)
+                    var up = true
+                    while (px < cx + w) {
+                        path.quadTo(px + step / 2, uy + if (up) -amp else amp, px + step, uy)
+                        px += step; up = !up
+                    }
+                    linePaint.style = Paint.Style.STROKE
+                    c.drawPath(path, linePaint)
+                }
+                dev.panoterm.term.vt.Underline.DOTTED -> { var px = cx; while (px < cx + w) { c.drawRect(px, uy - t / 2, px + t, uy + t / 2, linePaint); px += t * 2 } }
+                dev.panoterm.term.vt.Underline.DASHED -> { var px = cx; val d = max(2f, cellW / 2); while (px < cx + w) { c.drawLine(px, uy, min(px + d * 0.6f, cx + w), uy, linePaint); px += d } }
+                else -> c.drawLine(cx, uy, cx + w, uy, linePaint)
+            }
+            linePaint.color = color
+        }
+        if (strike) { val sy = rowTop + cellH / 2; c.drawLine(cx, sy, cx + w, sy, linePaint) }
+        if (over) c.drawLine(cx, rowTop + t / 2, cx + w, rowTop + t / 2, linePaint)
+    }
+
+    private fun drawCursor(c: Canvas, top: Float, left: Float) {
+        val buf = term.buffer
+        if (term.isCursorHidden || composing.isNotEmpty()) return
+        val vr = buf.ybase + buf.y - buf.ydisp
+        if (vr < 0 || vr >= term.rows) return
+        val style = term.cursorStyle ?: "block"
+        val blinking = term.cursorBlink ?: term.cursorBlinkOption
+        if (focusedTerm && blinking && !blinkOn) return
+        val line = text.line(buf.ybase + buf.y) ?: return
+        val x = min(buf.x, term.cols - 1)
+        line.loadCell(x, cell)
+        val w = max(1, cell.getWidth())
+        val cx = left + x * cellW
+        val cy = top + vr * cellH
+        val color = 0xFF000000.toInt() or term.theme.cursor
+        fillPaint.color = color
+        val t = max(1f, density.roundToInt().toFloat())
+        if (!focusedTerm) {
+            linePaint.color = color; linePaint.style = Paint.Style.STROKE; linePaint.strokeWidth = t
+            c.drawRect(cx + t / 2, cy + t / 2, cx + w * cellW - t / 2, cy + cellH - t / 2, linePaint)
+            linePaint.style = Paint.Style.FILL_AND_STROKE
+            return
+        }
+        when (style) {
+            "underline" -> c.drawRect(cx, cy + cellH - t * 2, cx + w * cellW, cy + cellH, fillPaint)
+            "bar" -> c.drawRect(cx, cy, cx + t * 2, cy + cellH, fillPaint)
+            else -> {
+                c.drawRect(cx, cy, cx + w * cellW, cy + cellH, fillPaint)
+                val cp = cell.content and Content.CODEPOINT_MASK
+                if (cell.isCombined() || cp > 0x20) {
+                    textPaint.color = 0xFF000000.toInt() or term.theme.background
+                    textPaint.typeface = if (cell.fg and Fg.BOLD != 0) bold else regular
+                    textPaint.textSkewX = 0f
+                    if (!cell.isCombined() && BoxDrawing.handles(cp)) {
+                        fillPaint.color = textPaint.color
+                        BoxDrawing.draw(c, cp, cx, cy, w * cellW, cellH, t, fillPaint)
+                    } else drawGlyph(c, cell.getChars(), cx, cy + baseline, w)
+                }
+            }
+        }
+    }
+
+    private fun invalidateCursor() = invalidate()
+
+    private fun restartBlink() {
+        main.removeCallbacks(blink)
+        blinkOn = true
+        if (focusedTerm && isAttachedToWindow) main.postDelayed(blink, BLINK_MS)
+    }
+
+    /** Whether the terminal is the one the user is looking at: cursor style and focus reports. */
+    fun setTermFocused(f: Boolean) {
+        if (focusedTerm == f) return
+        focusedTerm = f
+        term.setFocus(f)
+        restartBlink()
+        invalidate()
+    }
+
+    // ---------- IME composition shown at the cursor ----------
+
+    /** Text being composed by the keyboard, drawn at the cursor ("" hides it). */
+    fun setComposition(t: String) {
+        if (t == composing) return
+        composing = t
+        invalidate()
+    }
+
+    private fun drawComposition(c: Canvas, top: Float, left: Float) {
+        if (composing.isEmpty()) return
+        val buf = term.buffer
+        val vr = buf.ybase + buf.y - buf.ydisp
+        if (vr < 0 || vr >= term.rows) return
+        val cx = left + buf.x * cellW
+        val cy = top + vr * cellH
+        val w = Terminal.stringWidth(composing).coerceAtLeast(1) * cellW
+        fillPaint.color = 0xFF000000.toInt()
+        c.drawRect(cx, cy, cx + w, cy + cellH, fillPaint)
+        textPaint.color = 0xFFFFFFFF.toInt(); textPaint.typeface = regular; textPaint.textSkewX = 0f
+        c.drawText(composing, cx, cy + baseline, textPaint)
+        linePaint.color = 0xFF80CBC4.toInt(); linePaint.strokeWidth = max(1f, density)
+        c.drawLine(cx, cy + cellH - density, cx + w, cy + cellH - density, linePaint)
+    }
+
+    // =====================================================================================
+    // Scrolling
+    // =====================================================================================
+
+    private fun setOffset(px0: Float) {
+        var px = px0
+        val buf = term.buffer
+        if (term.isAltBuffer) px = 0f
+        else if ((px < 0 && buf.ydisp <= 0) || (px > 0 && buf.ydisp >= buf.ybase)) px = 0f
+        if (px == offsetPx) return
+        offsetPx = px
+        invalidate()
+        if (hasSelection()) placeHandlesAndExclusion()
+    }
+
+    private var wheelCol = 0
+    private var wheelRow = 0
+
+    /** Scroll by [n] lines (+ = towards newer output): the scrollback, or the program's own (mouse wheel). */
+    private fun scrollBy(n: Int) {
+        if (n == 0) return
+        if (!term.isAltBuffer) {
+            term.scrollLines(n)
+            afterViewScroll()
+            return
+        }
+        if (term.mouseEventsActive) {
+            repeat(min(abs(n), 10)) {
+                term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (n > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
+            }
+        }
+    }
+
+    private fun afterViewScroll() {
+        scrolled = false
+        if (hasSelection()) reportSelection()
+        scheduleAnalyze()
+        invalidate()
+    }
+
+    private var flingV = 0f
+    private var flingAcc = 0f
+    private var flingLast = 0L
+    private var flinging = false
+    private val flingStep = object : Runnable {
+        override fun run() {
+            if (!flinging) return
+            val now = SystemClock.uptimeMillis()
+            val dt = min(32f, (now - flingLast).toFloat())
+            flingLast = now
+            flingAcc += flingV * dt
+            val lines = (flingAcc / cellH).toInt()
+            if (lines != 0) { scrollBy(lines); flingAcc -= lines * cellH }
+            flingV *= 0.95f.pow(dt / 16f)
+            if (abs(flingV) > dp(0.03f)) { setOffset(flingAcc); postOnAnimation(this) }
+            else { setOffset(0f); flinging = false }
+        }
+    }
+
+    private fun startFling(v: Float, acc0: Float) {
+        stopFling()
+        flingV = v; flingAcc = acc0; flingLast = SystemClock.uptimeMillis(); flinging = true
+        postOnAnimation(flingStep)
+    }
+
+    private fun stopFling() { flinging = false; removeCallbacks(flingStep) }
+
+    // =====================================================================================
+    // Selection
+    // =====================================================================================
+
+    /**
+     * A selection: from ([sCol], start row) to ([eCol] exclusive, end row), rows held by markers
+     * so they follow the text when old output is trimmed. [all]: everything (select all).
+     */
+    private class Selection(var sCol: Int, var sRow: Marker?, var eCol: Int, var eRow: Marker?, var all: Boolean = false, var sAbs: Int = 0, var eAbs: Int = 0)
+
+    private var selection: Selection? = null
+    // While a long-press drag extends the selection: a, b = anchor word cells (inclusive), p = pressed.
+    private class Drag(var a: PanoText.Cell, var b: PanoText.Cell, val p: PanoText.Cell, val input: Boolean)
+    private var sel: Drag? = null
+    private class Smart(val p: PanoText.Cell?, val kind: String, val level: String, val text: String?)
+    private var smart: Smart? = null
+
+    private fun hasSelection() = selection != null
+
+    private fun selRows(): IntArray? {
+        val s = selection ?: return null
+        if (s.all) return intArrayOf(0, term.buffer.ybase + term.rows - 1)
+        val a = s.sRow?.line ?: s.sAbs
+        val b = s.eRow?.line ?: s.eAbs
+        return intArrayOf(a, b)
+    }
+
+    /** Final start / end (end exclusive) as xterm's SelectionModel gives them. */
+    private fun selPos(): IntArray? {
+        val s = selection ?: return null
+        if (s.all) return intArrayOf(0, 0, term.cols, term.buffer.ybase + term.rows - 1)
+        val r = selRows() ?: return null
+        if (r[0] < 0 || r[1] < 0) return null
+        return intArrayOf(s.sCol, r[0], s.eCol, r[1])
+    }
+
+    private fun isSelected(x: Int, y: Int): Boolean {
+        val p = selPos() ?: return false
+        val (sc, sr, ec, er) = p.toList()
+        if (y < sr || y > er) return false
+        if (sr == er) return x in sc until ec
+        if (y == sr) return x >= sc
+        if (y == er) return x < ec
+        return true
+    }
+
+    private fun newMarker(row: Int): Marker? = if (row in 0 until term.buffer.lines.length) term.buffer.addMarker(row) else null
+
+    /** xterm's select(col, row, length) with the selection ending [length] cells later (wrapping rows). */
+    private fun selectRange(s: PanoText.Cell, e: PanoText.Cell) {
+        val length = (e.row - s.row) * term.cols + (e.col - s.col) + 1
+        val startPlusLength = s.col + length
+        val (ec, er) = if (startPlusLength > term.cols) {
+            if (startPlusLength % term.cols == 0) term.cols to s.row + startPlusLength / term.cols - 1
+            else startPlusLength % term.cols to s.row + startPlusLength / term.cols
+        } else startPlusLength to s.row
+        setSelection(s.col, s.row, ec, er)
+    }
+
+    private fun setSelection(sc: Int, sr: Int, ec: Int, er: Int) {
+        disposeSelectionMarkers()
+        selection = Selection(sc, newMarker(sr), ec, newMarker(er), sAbs = sr, eAbs = er)
+        reportSelection()
+        invalidate()
+    }
+
+    private fun selectLines(start0: Int, end0: Int) {
+        val start = max(start0, 0)
+        val end = min(end0, term.buffer.lines.length - 1)
+        setSelection(0, start, term.cols, end)
+    }
+
+    private fun disposeSelectionMarkers() {
+        selection?.let { it.sRow?.dispose(); it.eRow?.dispose() }
+    }
+
+    private fun checkSelectionMarkers() {
+        val s = selection ?: return
+        if (s.all) return
+        if (s.sRow?.isDisposed == true || s.eRow?.isDisposed == true) clearSelectionInternal(report = true)
+    }
+
+    private fun clearSelectionInternal(report: Boolean) {
+        if (selection == null && smart == null) return
+        disposeSelectionMarkers()
+        selection = null
+        smart = null
+        if (report) reportSelection()
+        invalidate()
+    }
+
+    /** The selection's first and last cell (inclusive), or null. */
+    private fun selEnds(): Pair<PanoText.Cell, PanoText.Cell>? {
+        val p = selPos() ?: return null
+        var ex = p[2] - 1
+        var ey = p[3]
+        if (ex < 0) { ey--; ex = term.cols - 1 }
+        if (ey < p[1]) return null
+        return PanoText.Cell(p[1], p[0]) to PanoText.Cell(ey, min(ex, term.cols - 1))
+    }
+
+    private fun rawSelectionText(): String {
+        val p = selPos() ?: return ""
+        return text.selectionText(p[0], p[1], p[2], p[3])
+    }
+
+    fun selectionText(cb: (String) -> Unit) {
+        val sm = smart
+        if (sm?.text != null && hasSelection()) return cb(sm.text)
+        val t = rawSelectionText()
+        cb(if (sm != null && sm.level == "all") t.trimEnd { PanoText.isJsSpace(it) } else t)
+    }
+
+    fun selectAllText() {
+        smart = Smart(smart?.p, "", "all", null)
+        disposeSelectionMarkers()
+        selection = Selection(0, null, term.cols, null, all = true)
+        reportSelection()
+        invalidate()
+    }
+
+    fun clearSelectionText() { clearSelectionInternal(report = true) }
+
+    private fun before(a: PanoText.Cell, b: PanoText.Cell) = a.row < b.row || (a.row == b.row && a.col < b.col)
+
+    private fun wordAt(p: PanoText.Cell): Pair<PanoText.Cell, PanoText.Cell> {
+        val line = text.line(p.row)
+        if (line == null || !text.isWordCell(line, p.col)) return p to p
+        var s = p.col
+        var e = p.col
+        while (s > 0 && text.isWordCell(line, s - 1)) s--
+        while (e < term.cols - 1 && text.isWordCell(line, e + 1)) e++
+        return PanoText.Cell(p.row, s) to PanoText.Cell(p.row, e)
+    }
+
+    private fun rowsWindow(row: Int, above: Int, below: Int): Pair<Int, List<String>> {
+        val from = max(0, row - above)
+        val to = min(text.length, row + below + 1)
+        return from to (from until to).map { text.rowText(it) }
+    }
+
+    /** Claude Code's input box around [row] with something typed in it (the dim hint doesn't count). */
+    private fun inputBoxAt(row: Int): PanoText.RowRange? {
+        val (from, rows) = rowsWindow(row, 64, 64)
+        val r = PanoText.claudeInput(rows, row - from, term.cols) ?: return null
+        val line = text.line(from + r.start)
+        if (line != null) {
+            var seenMark = false
+            for (x in 0 until term.cols) {
+                line.loadCell(x, cell)
+                val ch = cell.getChars()
+                if (!seenMark) { if (ch == "❯" || ch == ">") seenMark = true; continue }
+                if (PanoText.jsTrim(ch).isNotEmpty()) { if (cell.bg and Bg.DIM != 0) return null; break }
+            }
+        }
+        return PanoText.RowRange(from + r.start, from + r.end, r.text)
+    }
+
+    private fun blockAt(row: Int): PanoText.RowRange? {
+        val (from, rows) = rowsWindow(row, 1500, 500)
+        val r = PanoText.claudeBlock(rows, row - from, term.cols) ?: return null
+        return PanoText.RowRange(from + r.start, from + r.end, r.text)
+    }
+
+    private fun flowAt(paragraph: Boolean, p: PanoText.Cell): PanoText.Span? {
+        val (from, rows) = rowsWindow(p.row, 400, 400)
+        val wrapped = rows.indices.map { text.isWrapped(from + it) }
+        val r = if (paragraph) PanoText.paragraphAt(rows, p.row - from, term.cols, wrapped)
+        else PanoText.sentenceAt(rows, p.row - from, p.col, term.cols, wrapped)
+        return r?.let { PanoText.Span(PanoText.Cell(it.s.row + from, it.s.col), PanoText.Cell(it.e.row + from, it.e.col), it.text) }
+    }
+
+    private class Next(val level: String, val s: PanoText.Cell?, val e: PanoText.Cell?, val text: String?)
+    private var nextCacheKey = ""
+    private var nextCacheVal: Next? = null
+
+    private fun nextSelection(): Next? {
+        val sm = smart ?: return null
+        if (!hasSelection() || sm.kind == "input" || sm.level == "all") return null
+        val pos = selPos() ?: return null
+        val key = listOf(pos[0], pos[1], pos[2], pos[3], sm.level, text.length).joinToString(",")
+        if (nextCacheKey != key) { nextCacheKey = key; nextCacheVal = computeNext() }
+        return nextCacheVal
+    }
+
+    private fun squash(s: String) = s.filterNot { PanoText.isJsSpace(it) }
+
+    private fun computeNext(): Next {
+        val sm = smart!!
+        val ends = selEnds()
+        val cur = squash(sm.text ?: rawSelectionText())
+        val from = LEVELS.indexOf(sm.level) // custom → -1: every step is a candidate
+        val p = sm.p
+        if (p != null && ends != null) {
+            val cands = ArrayList<Pair<String, () -> PanoText.Span?>>()
+            if (from < 1) cands.add("sentence" to { flowAt(false, p) })
+            if (from < 2) cands.add("paragraph" to { flowAt(true, p) })
+            if (from < 3) cands.add("block" to {
+                blockAt(p.row)?.let { b -> PanoText.Span(PanoText.Cell(b.start, 0), PanoText.Cell(b.end, term.cols - 1), b.text) }
+            })
+            for ((level, f) in cands) {
+                val r = f() ?: continue
+                if (!before(ends.first, r.s) && !before(r.e, ends.second) && squash(r.text) != cur) return Next(level, r.s, r.e, r.text)
+            }
+        }
+        return Next("all", null, null, null)
+    }
+
+    fun expandSelection() {
+        val n = nextSelection() ?: return
+        if (n.level == "all") { selectAllText(); return }
+        smart = Smart(smart?.p, if (n.level == "block") "block" else "", n.level, n.text)
+        if (n.level == "block") selectLines(n.s!!.row, n.e!!.row) else selectRange(n.s!!, n.e!!)
+    }
+
+    /** Selection state for the native copy/paste toolbar. */
+    private fun reportSelection() {
+        val p = selPos()
+        if (p == null) {
+            smart = null
+            placeHandlesAndExclusion()
+            cb?.onSelection(false, false, null, "", "")
+            return
+        }
+        val vy = term.buffer.ydisp
+        fun clamp(y: Int) = max(0, min(term.rows - 1, y - vy))
+        val top = clamp(p[1]); val bottom = clamp(p[3])
+        val oneLine = p[1] == p[3]
+        val dragging = sel != null || handleDrag != null
+        val next = if (dragging) null else nextSelection()
+        placeHandlesAndExclusion()
+        val l = screenLeft() + (if (oneLine) p[0] else 0) * cellW
+        val r = screenLeft() + (if (oneLine) p[2] else term.cols) * cellW
+        val t = screenTop() + top * cellH
+        val b = screenTop() + (bottom + 1) * cellH + dp(22f)
+        cb?.onSelection(true, dragging, Rect(l.toInt(), t.toInt(), r.toInt(), b.toInt()), smart?.kind ?: "", next?.level ?: "")
+    }
+
+    // ---------- handles (Android text-field style teardrops) and the loupe ----------
+
+    private val handleRects = ArrayList<Rect>()
+    private class HandleSpot(val x: Float, val y: Float, val flip: Boolean, val start: Boolean)
+    private val handles = ArrayList<HandleSpot>()
+    private var caretVisible = false
+    private var caretX = 0f
+    private var caretY = 0f
+    private var magnifier: Magnifier? = null
+
+    private fun placeHandlesAndExclusion() {
+        handles.clear()
+        val rects = ArrayList<Rect>()
+        val ends = if (sel != null || pinch != null) null else selEnds()
+        if (ends != null) {
+            val vy = term.buffer.ydisp
+            val xs = cellLeft(ends.first.col)
+            val xe = cellLeft(ends.second.col + 1)
+            fun put(row: Int, x: Float, flip: Boolean, start: Boolean) {
+                val vr = row - vy
+                if (vr < 0 || vr >= term.rows || x < -1 || x > width + 1) return
+                val y = screenTop() - offsetPx + (vr + 1) * cellH
+                handles.add(HandleSpot(x, y, flip, start))
+                rects.add(Rect((x - dp(26f)).roundToInt(), (y - dp(4f)).roundToInt(), (x + dp(26f)).roundToInt(), (y + dp(48f)).roundToInt()))
+            }
+            put(ends.first.row, xs, xs - dp(24f) < 0, true)
+            put(ends.second.row, xe, xe + dp(24f) > width, false)
+        }
+        if (rects != handleRects) {
+            handleRects.clear(); handleRects.addAll(rects)
+            if (!destroyed) systemGestureExclusionRects = rects
+        }
+        invalidate()
+    }
+
+    private fun drawHandles(c: Canvas) {
+        fillPaint.color = HANDLE_COLOR
+        val r = dp(10f)
+        for (h in handles) {
+            // Teardrop: a circle below the point with the corner next to the point squared off.
+            val pointsLeft = h.start != h.flip
+            val cx = if (pointsLeft) h.x - r else h.x + r
+            c.drawCircle(cx, h.y + r, r, fillPaint)
+            if (pointsLeft) c.drawRect(cx, h.y, cx + r, h.y + r, fillPaint) else c.drawRect(cx - r, h.y, cx, h.y + r, fillPaint)
+        }
+    }
+
+    private fun showMagnifier(x: Float, y: Float) {
+        if (destroyed || !isAttachedToWindow) return
+        val m = magnifier ?: Magnifier.Builder(this)
+            .setSize(dp(240f).toInt(), dp(64f).toInt())
+            .setInitialZoom(2f)
+            .setCornerRadius(dp(12f))
+            .setDefaultSourceToMagnifierOffset(0, -dp(56f).toInt())
+            .build().also { magnifier = it }
+        m.show(x, y)
+    }
+
+    /** The moved end is cell [p]'s left edge, or its right edge ([right]): caret there, loupe on it. */
+    private fun magnifyAt(p: PanoText.Cell, right: Boolean) {
+        val x = cellLeft(p.col + if (right) 1 else 0)
+        val y = screenTop() - offsetPx + (p.row - term.buffer.ydisp) * cellH
+        caretX = x; caretY = y; caretVisible = true
+        invalidate()
+        showMagnifier(x, y + cellH / 2)
+    }
+
+    private fun endMagnify() {
+        caretVisible = false
+        magnifier?.dismiss()
+        invalidate()
+    }
+
+    // =====================================================================================
+    // Touch: kinetic scroll, horizontal pan, pinch zoom, long-press selection, handles, taps
+    // =====================================================================================
+
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private class Pan(val x: Float, val y: Float, val sl: Float, var dir: Char = ' ', var lastY: Float, var acc: Float, val samples: ArrayList<Pair<Long, Float>> = ArrayList())
+    private var pan: Pan? = null
+    private class Pinch(val d: Float, val fs: Int, var s: Float, val cx0: Float, var cx: Float)
+    private var pinch: Pinch? = null
+    private class HandleDrag(val fixed: PanoText.Cell, val dx: Float, val dy: Float, var x: Float, var y: Float, val x0: Float, var timerOn: Boolean = false, var t0: Long = 0)
+    private var handleDrag: HandleDrag? = null
+    private var pressX = 0f
+    private var pressY = 0f
+    private var downT = 0L
+    private var downX = 0f
+    private var downY = 0f
+    private var multiTouch = false
+    private var pressPending = false
+    private val longPress = Runnable { pressPending = false; beginSelect() }
+
+    private fun cellAt(x: Float, y: Float): Triple<Int, Int, Int> {
+        val col = max(0, min(term.cols - 1, floor((x - screenLeft()) / cellW).toInt()))
+        val vr = max(0, min(term.rows - 1, floor((y - screenTop() + offsetPx) / cellH).toInt()))
+        return Triple(col, term.buffer.ydisp + vr, vr)
+    }
+
+    private fun beginSelect() {
+        if (pan?.dir?.let { it != ' ' } == true) return
+        stopFling(); setOffset(0f)
+        val (col, row, _) = cellAt(pressX, pressY)
+        val p = PanoText.Cell(row, col)
+        val box = inputBoxAt(row)
+        if (box != null) {
+            sel = Drag(p, p, p, true)
+            smart = Smart(p, "input", "input", box.text)
+            selectLines(box.start, box.end)
+            pan = null
+            cb?.onSelectStart()
+            return
+        }
+        val line = text.line(row)
+        if (line == null || !text.isWordCell(line, col)) {
+            pan = null
+            cb?.onPasteMenu(pressX.roundToInt(), pressY.roundToInt())
+            return
+        }
+        val (s, e) = wordAt(p)
+        sel = Drag(s, e, p, false)
+        smart = Smart(p, "", "word", null)
+        selectRange(s, e)
+        pan = null
+        cb?.onSelectStart()
+    }
+
+    private fun extendSelect(x: Float, y: Float) {
+        val (col, row, vr) = cellAt(x, y)
+        val p = PanoText.Cell(row, col)
+        var d = sel ?: return
+        if (d.input) {
+            if (p == d.p) return
+            val (s, e) = wordAt(d.p)
+            d = Drag(s, e, d.p, false)
+            sel = d
+        }
+        smart = Smart(smart?.p ?: p, "", "custom", null)
+        if (vr == 0) { term.scrollLines(-1); afterViewScroll() }
+        else if (vr == term.rows - 1) { term.scrollLines(1); afterViewScroll() }
+        when {
+            before(p, d.a) -> selectRange(p, d.b)
+            before(d.b, p) -> selectRange(d.a, p)
+            else -> selectRange(d.a, d.b)
+        }
+        magnifyAt(p, !before(p, d.a))
+    }
+
+    private fun nearEdge(d: HandleDrag): Int {
+        val edge = dp(EDGE_DP)
+        return if (d.x < edge && d.x < d.x0) -1 else if (d.x > width - edge && d.x > d.x0) 1 else 0
+    }
+
+    private fun dragHandle() {
+        val d = handleDrag ?: return
+        val edge = nearEdge(d)
+        var x = d.x - d.dx
+        if (edge < 0) x = min(x, 0f) else if (edge > 0) x = max(x, width - 1f)
+        val (col, row, _) = cellAt(x, d.y - d.dy)
+        val p = PanoText.Cell(row, col)
+        if (before(p, d.fixed)) { selectRange(p, d.fixed); magnifyAt(p, false) }
+        else { selectRange(d.fixed, p); magnifyAt(p, true) }
+    }
+
+    private fun edgeDirs(d: HandleDrag): Pair<Int, Int> {
+        val bottom = min(screenTop() + term.rows * cellH, (height - bottomInset).toFloat())
+        val v = if (term.isAltBuffer) 0 else if (d.y - d.dy < screenTop() + cellH / 2) -1 else if (d.y > bottom - max(cellH, dp(28f))) 1 else 0
+        val edge = nearEdge(d)
+        val h = if (edge < 0 && scrollXPos > 0) -1 else if (edge > 0 && scrollXPos < maxScrollX() - 1) 1 else 0
+        return v to h
+    }
+
+    private val edgeTimer = object : Runnable {
+        override fun run() {
+            val d = handleDrag ?: return
+            val (v, h) = edgeDirs(d)
+            if (v == 0 && h == 0) { d.timerOn = false; return }
+            val n = if (SystemClock.uptimeMillis() - d.t0 > 1500) 3 else 1
+            if (v != 0) { term.scrollLines(v * n); afterViewScroll() }
+            if (h != 0) { scrollXPos += h * n * cellW; clampScrollX(); invalidate() }
+            dragHandle()
+            main.postDelayed(this, 60)
+        }
+    }
+
+    private fun handleEdgeScroll() {
+        val d = handleDrag ?: return
+        val (v, h) = edgeDirs(d)
+        if (v == 0 && h == 0) { main.removeCallbacks(edgeTimer); d.timerOn = false; return }
+        if (d.timerOn) return
+        d.timerOn = true
+        d.t0 = SystemClock.uptimeMillis()
+        main.postDelayed(edgeTimer, 60)
+    }
+
+    private fun handleAt(x: Float, y: Float): HandleSpot? {
+        for ((i, r) in handleRects.withIndex()) if (r.contains(x.toInt(), y.toInt())) return handles.getOrNull(i)
+        return null
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // taps call performClick (sound effects are off)
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val x = e.x
+        val y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = x; downY = y; downT = e.eventTime; multiTouch = false
+                // A selection handle?
+                val h = if (hasSelection() && sel == null) handleAt(x, y) else null
+                if (h != null) {
+                    val ends = selEnds()
+                    if (ends != null) {
+                        stopFling(); setOffset(0f)
+                        val m = if (h.start) ends.first else ends.second
+                        val vy = term.buffer.ydisp
+                        handleDrag = HandleDrag(
+                            fixed = if (h.start) ends.second else ends.first,
+                            dx = x - (cellLeft(m.col) + cellW / 2), dy = y - (screenTop() + (m.row - vy + 0.5f) * cellH),
+                            x = x, y = y, x0 = x,
+                        )
+                        smart = Smart(smart?.p ?: m, "", "custom", null)
+                        reportSelection()
+                        magnifyAt(m, !h.start)
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+                stopFling()
+                pan = Pan(x, y, scrollXPos, lastY = y, acc = offsetPx)
+                val (col, _, vr) = cellAt(x, y)
+                wheelCol = col; wheelRow = vr
+                pressX = x; pressY = y
+                main.removeCallbacks(longPress)
+                pressPending = true
+                main.postDelayed(longPress, LONG_PRESS_MS)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                multiTouch = true
+                main.removeCallbacks(longPress); pressPending = false
+                if (e.pointerCount == 2 && handleDrag == null && sel == null) {
+                    val d = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1))
+                    val cx = (e.getX(0) + e.getX(1)) / 2
+                    pinch = Pinch(d, fontSize, 1f, cx, cx)
+                    pan = null
+                    placeHandlesAndExclusion()
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                handleDrag?.let { d ->
+                    d.x = x; d.y = y
+                    dragHandle()
+                    handleEdgeScroll()
+                    return true
+                }
+                pinch?.let { p ->
+                    if (e.pointerCount >= 2) {
+                        p.s = max(0.4f, min(3f, hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) / p.d))
+                        p.cx = (e.getX(0) + e.getX(1)) / 2
+                        invalidate()
+                    }
+                    return true
+                }
+                if (sel != null && e.pointerCount == 1) { extendSelect(x, y); return true }
+                val pn = pan ?: return true
+                val dx = x - pn.x
+                val dy = y - pn.y
+                if (pn.dir == ' ' && (abs(dx) > dp(10f) || abs(dy) > dp(10f))) {
+                    pn.dir = if (abs(dx) > abs(dy)) 'h' else 'v'
+                    main.removeCallbacks(longPress); pressPending = false
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (pn.dir == 'h' && fixedCols > 0) {
+                    scrollXPos = pn.sl - dx
+                    clampScrollX()
+                    if (hasSelection()) placeHandlesAndExclusion()
+                    invalidate()
+                } else if (pn.dir == 'v') {
+                    val d = pn.lastY - y
+                    pn.lastY = y
+                    pn.acc += d
+                    val lines = (pn.acc / cellH).toInt()
+                    if (lines != 0) { scrollBy(lines); pn.acc -= lines * cellH }
+                    setOffset(pn.acc)
+                    if (offsetPx == 0f && pn.acc != 0f && !term.isAltBuffer) pn.acc = 0f // hit an end
+                    val now = e.eventTime
+                    pn.samples.add(now to y)
+                    while (pn.samples.size > 2 && now - pn.samples[0].first > 100) pn.samples.removeAt(0)
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                pinch?.let { p ->
+                    if (e.pointerCount <= 2) {
+                        pinch = null
+                        val dx = p.cx - p.cx0
+                        if (abs(p.s - 1) <= 0.08f && abs(dx) > dp(70f)) {
+                            cb?.onGesture(if (dx < 0) "swipe-left" else "swipe-right")
+                        } else {
+                            val n = max(8, min(32, (p.fs * p.s).roundToInt()))
+                            if (n != fontSize) { setFontSize(n); cb?.onFontSize(n) }
+                        }
+                        placeHandlesAndExclusion()
+                        invalidate()
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                main.removeCallbacks(longPress)
+                val cancel = e.actionMasked == MotionEvent.ACTION_CANCEL
+                handleDrag?.let {
+                    main.removeCallbacks(edgeTimer)
+                    handleDrag = null
+                    endMagnify()
+                    reportSelection()
+                    return true
+                }
+                if (sel != null) {
+                    sel = null; pan = null
+                    endMagnify()
+                    reportSelection()
+                    return true
+                }
+                if (pinch != null) { pinch = null; invalidate(); return true }
+                val pn = pan
+                pan = null
+                if (pn != null && pn.dir == 'v') {
+                    var flung = false
+                    if (!cancel && pn.samples.size >= 2) {
+                        val a = pn.samples.first(); val b = pn.samples.last()
+                        val dt = (b.first - a.first).toFloat()
+                        if (dt > 0 && e.eventTime - b.first < 80) {
+                            val v = (a.second - b.second) / dt
+                            if (abs(v) > dp(0.3f)) { startFling(v, pn.acc); flung = true }
+                        }
+                    }
+                    if (!flung) setOffset(0f)
+                }
+                if (!cancel && !multiTouch && abs(x - downX) < slop && abs(y - downY) < slop && e.eventTime - downT < 300) {
+                    onTapAt(x, y)
+                }
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    private fun onTapAt(x: Float, y: Float) {
+        performClick()
+        if (hasSelection()) clearSelectionInternal(report = true)
+        val (col, row, vr) = cellAt(x, y)
+        // Programs with mouse mode on (tmux "mouse on", vim) get the click, as xterm.js sent it.
+        if (term.mouseEventsActive) {
+            term.mouse(Terminal.MouseEvent(col, vr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_DOWN))
+            term.mouse(Terminal.MouseEvent(col, vr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_UP))
+        }
+        val link = text.linkAt(row, col)
+        if (link != null && isWebUrl(link.uri)) {
+            cb?.onOpenUrl(link.uri, link.osc8)
+            return
+        }
+        cb?.onTap()
+    }
+
+    // =====================================================================================
+    // Queries from the screen
+    // =====================================================================================
+
+    /** Current input line up to the cursor (for autocomplete). */
+    fun inputLine(cb: (String) -> Unit) = cb(text.inputLine().text)
+
+    /** Input line, Claude Code box/menu and cursor position in one call (for autocomplete). */
+    fun inputContext(cb: (InputContext) -> Unit) {
+        val (line, claude, menu) = text.inputContext()
+        val buf = term.buffer
+        val vr = buf.ybase + buf.y - buf.ydisp
+        val top = if (vr in 0 until term.rows) (screenTop() - offsetPx + vr * cellH).roundToInt() else -1
+        cb(InputContext(line, claude, menu, top, if (top >= 0) (top + cellH).roundToInt() else -1))
+    }
+
+    fun readerText(lastResponseOnly: Boolean, cb: (String) -> Unit) {
+        val n = text.length
+        cb(PanoText.readerText(text.logicalLines(n - 3000, n), if (lastResponseOnly) "last" else "recent"))
+    }
+
+    fun tables(cb: (List<TermTable>) -> Unit) {
+        val n = text.length
+        cb(PanoText.findTables(text.logicalLines(n - 3000, n)).map { TermTable(it.header, it.rows) })
+    }
+
+    // ---------- scrollback search (tmux sessions use tmux's own copy-mode search) ----------
+
+    private class Search(val q: String, var marker: Marker? = null, var col: Int = 0, var w: Int = 0, var row: Int = -1)
+    private var search: Search? = null
+
+    private fun isHighlighted(x: Int, y: Int): Boolean {
+        val s = search ?: return false
+        val m = s.marker ?: return false
+        if (m.isDisposed || m.line != y) return false
+        return x >= s.col && x < s.col + max(1, s.w)
+    }
+
+    private fun searchShow(m: TermText.Match) {
+        val s = search!!
+        s.marker?.dispose()
+        s.col = m.col
+        s.w = m.w
+        // As xterm's registerMarker: only on the normal screen.
+        s.marker = if (!term.isAltBuffer) term.buffer.addMarker(m.row) else null
+        stopFling(); setOffset(0f)
+        term.scrollToLine(max(0, m.row - term.rows / 3))
+        afterViewScroll()
+        if (fixedCols > 0) {
+            val x = m.col * cellW
+            if (x < scrollXPos || x + m.w * cellW > scrollXPos + width) {
+                scrollXPos = max(0f, x - width * 0.3f)
+                clampScrollX()
+            }
+        }
+        invalidate()
+    }
+
+    private fun searchGo(dir: Int): SearchHit {
+        val s = search!!
+        val ms = text.searchMatches(s.q)
+        if (ms.isEmpty()) {
+            s.marker?.dispose(); s.marker = null
+            invalidate()
+            return SearchHit(0, -1)
+        }
+        val m0 = s.marker
+        val cur = if (m0 != null && !m0.isDisposed && m0.line >= 0) PanoText.Cell(m0.line, s.col) else null
+        var i = ms.size - 1
+        if (cur != null && dir != 0) {
+            val at = ms.indexOfFirst { it.row == cur.row && it.col == cur.col }
+            if (at >= 0) i = (at + dir + ms.size) % ms.size
+            else if (dir < 0) {
+                i = ms.indexOfLast { before(PanoText.Cell(it.row, it.col), cur) }
+                if (i < 0) i = ms.size - 1
+            } else {
+                i = ms.indexOfFirst { before(cur, PanoText.Cell(it.row, it.col)) }
+                if (i < 0) i = 0
+            }
+        }
+        searchShow(ms[i])
+        return SearchHit(ms.size, i)
+    }
+
+    /** Scrollback search: jumps to the newest match of [query]. */
+    fun searchFind(query: String, cb: (SearchHit) -> Unit) {
+        searchClearInternal(keepPosition = true)
+        if (query.isEmpty()) return cb(SearchHit(0, -1))
+        search = Search(query)
+        cb(searchGo(0))
+    }
+
+    /** Next match: [older] = further back in the output. Wraps around. */
+    fun searchStep(older: Boolean, cb: (SearchHit) -> Unit) {
+        if (search == null) return cb(SearchHit(0, -1))
+        cb(searchGo(if (older) -1 else 1))
+    }
+
+    /** Removes the highlight and scrolls back to the bottom. */
+    fun searchClear() = searchClearInternal(keepPosition = false)
+
+    private fun searchClearInternal(keepPosition: Boolean) {
+        val s = search ?: return
+        s.marker?.dispose()
+        search = null
+        if (!keepPosition) { term.scrollToBottom(); afterViewScroll() }
+        invalidate()
+    }
+
+    // =====================================================================================
+    // Lifecycle, accessibility
+    // =====================================================================================
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (pending.isNotEmpty() && ready) { main.removeCallbacks(processRunnable); scheduleProcess() }
+        restartBlink()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        magnifier?.dismiss(); magnifier = null
+        main.removeCallbacks(blink)
+        stopFling()
+        // A frame-scheduled parse would wait until the view is shown again.
+        if (scheduled) { removeCallbacks(processRunnable); main.removeCallbacks(processRunnable); scheduled = false; scheduleProcess() }
+    }
+
+    fun destroy() {
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
+        removeCallbacks(processRunnable)
+        stopFling()
+        pending.clear()
+        cb = null
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val buf = term.buffer
+        info.text = (0 until term.rows).joinToString("\n") { text.rowText(buf.ydisp + it) }.trimEnd()
+        info.className = "android.widget.TextView"
+    }
+
+    companion object {
+        const val SCROLLBACK = 10000
+        private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
+        private const val BLINK_MS = 600L
+        private const val ANALYZE_DELAY_MS = 300L
+        private const val SYNC_TIMEOUT_MS = 1000L
+        private const val READY_FALLBACK_MS = 500L
+        private const val FRAME_BUDGET_MS = 8L
+        private const val OFFSCREEN_BUDGET_MS = 12L
+        private const val PARSE_CHUNK = 16384
+        private const val EDGE_DP = 28f
+        private const val HANDLE_COLOR = 0xFFD0BCFF.toInt()
+        /** xterm.js selection: white at 30 % over the black background. */
+        private const val SELECTION_OPAQUE = 0x4D4D4D
+        private val LEVELS = listOf("word", "sentence", "paragraph", "block", "all")
+        /** Attributes a run of text drawn in one call must share (font, decorations). */
+        private const val STYLE_MASK_FG = Fg.BOLD or Fg.INVISIBLE or Fg.UNDERLINE or Fg.STRIKETHROUGH
+        private const val STYLE_MASK_BG = Bg.ITALIC or Bg.OVERLINE or Bg.HAS_EXTENDED
+
+        /** Only http(s) links leave the terminal (no intent:, file:, javascript:, …). */
+        fun isWebUrl(url: String): Boolean {
+            val scheme = runCatching { url.toUri().scheme }.getOrNull()?.lowercase()
+            return scheme == "http" || scheme == "https"
+        }
+    }
+}

@@ -87,6 +87,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // TerminalViewRenderTest loads the bundled font from assets.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -95,6 +100,15 @@ android {
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+// VT differential fuzzing (see app/src/test/java/dev/panoterm/term/vt/VtDifferentialTest.kt): the
+// case directory is a test input, so a new fuzz run is not skipped as up to date.
+tasks.withType<Test>().configureEach {
+    val fuzzDir = System.getenv("VT_FUZZ_DIR") ?: ""
+    inputs.property("vtFuzzDir", fuzzDir)
+    if (fuzzDir.isNotEmpty()) inputs.dir(fuzzDir).withPropertyName("vtFuzzCases").optional()
+    maxHeapSize = "2g"
 }
 
 dependencies {
@@ -113,4 +127,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (android.jar only has stubs): reads the VT test fixtures.
+    testImplementation("org.json:json:20250517")
+    // Renders TerminalView with Android's real graphics stack on the JVM (TerminalViewRenderTest).
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }

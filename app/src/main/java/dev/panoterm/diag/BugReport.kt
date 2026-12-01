@@ -83,7 +83,7 @@ object BugReport {
             append("Hosts saved: ${app.hosts.hosts.value.size}\n")
             append("Notifications allowed: $notif\n")
             append("Battery optimization ignored: ${pm.isIgnoringBatteryOptimizations(app.packageName)}\n")
-            append("Settings: renderer=${s.renderer}, appHangul=${s.appHangul}, hangulToggle=${s.hangulToggle}, ")
+            append("Settings: appHangul=${s.appHangul}, hangulToggle=${s.hangulToggle}, ")
             append("approvalOverlay=${s.approvalOverlay}, notifyOnBell=${s.notifyOnBell}, notifyActions=${s.notifyActions}, ")
             append("autocomplete=${s.autocomplete}, agentTabs=${s.agentTabs}, remoteClipboard=${s.remoteClipboard}, ")
             append("capsAsCtrl=${s.capsAsCtrl}, volumeAsCtrl=${s.volumeAsCtrl}, twoFingerEsc=${s.twoFingerEsc}, ")

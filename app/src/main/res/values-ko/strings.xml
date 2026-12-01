@@ -38,10 +38,6 @@
     <string name="settings_remote_clip">서버에서 클립보드 복사</string>
     <string name="settings_remote_clip_sub">서버(tmux 등)에서 복사한 내용을 폰 클립보드로 받기. 켜면 화면에 출력된 내용이 클립보드를 바꿀 수 있어요</string>
     <string name="settings_keep_screen">터미널에서 화면 켜짐 유지</string>
-    <string name="settings_renderer">화면 그리기 방식 (터미널을 다시 열면 적용)</string>
-    <string name="settings_renderer_auto">자동 (추천) — GPU가 있으면 WebGL, 아니면 DOM</string>
-    <string name="settings_renderer_webgl">WebGL — 가장 빠름</string>
-    <string name="settings_renderer_dom">DOM — 느리지만 가장 호환성이 좋아요</string>
     <string name="settings_updates">업데이트</string>
     <string name="settings_version">현재 버전 %1$s</string>
     <string name="settings_check_updates">새 버전 확인</string>
@@ -216,7 +212,6 @@
     <string name="sel_paragraph">문단 선택</string>
     <string name="sel_block">답변 선택</string>
     <string name="clipboard_empty">클립보드가 비어 있습니다</string>
-    <string name="term_engine_restarted">터미널 화면 엔진이 다시 시작되어 이전 화면 내용을 잃었습니다</string>
     <string name="hangul_indicator">한</string>
     <string name="tmux_row_hide">tmux 키 줄 숨기기</string>
     <string name="tmux_row_show">tmux 키 줄 보이기</string>

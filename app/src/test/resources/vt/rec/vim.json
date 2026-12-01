@@ -1,0 +1,37 @@
+{
+ "cols": 80,
+ "rows": 24,
+ "scrollback": 10000,
+ "steps": [
+  {
+   "file": "rec/vim.bin",
+   "start": 0,
+   "end": 12416
+  },
+  {
+   "resize": [
+    60,
+    18
+   ]
+  },
+  {
+   "file": "rec/vim.bin",
+   "start": 12416,
+   "end": 16233
+  },
+  {
+   "resize": [
+    80,
+    24
+   ]
+  },
+  {
+   "file": "rec/vim.bin",
+   "start": 16233,
+   "end": 19129
+  },
+  {
+   "check": true
+  }
+ ]
+}

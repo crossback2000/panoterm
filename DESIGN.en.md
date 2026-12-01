@@ -37,7 +37,8 @@ Tuned on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supported: 
 │           AgentStatus)                                          │
 │  data/    hosts, settings, key store (Keystore), backup         │
 │  net/     Tailscale state, updates                              │
-│  assets/term/  xterm.js page (rendering, wide view, tables)     │
+│  term/vt/  terminal emulator (Kotlin port of xterm.js 6.0.0)    │
+│  term/TerminalView  Canvas rendering, touch, selection, wide view │
 ├─────────────────────── JNI (gomobile bind) ─────────────────────┤
 │  Go core (core.aar)                                             │
 │   node.go     tsnet: userspace Tailscale node                   │
@@ -55,8 +56,8 @@ Tuned on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supported: 
 |---|---|
 | Networking and SSH in a Go core | tsnet (Tailscale), `x/crypto/ssh` and `pkg/sftp` are mature in Go, and gomobile packages them into a single AAR. |
 | tsnet in userspace mode | No Android VpnService, so it coexists with other VPNs and the official Tailscale app. |
-| xterm.js (WebView) for rendering | Fixed column counts, visual zoom, horizontal scrolling and Unicode 11 widths are straightforward, and it is MIT licensed. The Termux terminal library targets local processes and is GPLv3, so it was not used. |
-| Key input handled in Kotlin | IME composition, hardware keys and the key row are handled consistently in one place; the WebView only renders. |
+| Native terminal (Kotlin emulator + Canvas) | PanoTerm first used xterm.js in a WebView; now its core (parser, buffers, reflow, Unicode 11 widths) is ported to Kotlin as is (MIT). The WebView process, the base64 bridge and async JS calls are gone and screens are interpreted as before. Verified by differential tests against xterm.js 6.0.0 in `tools/vt-reference`, cell by cell (fixed cases, recordings of real programs, fuzzing). The Termux terminal library was not used: its license (part of a GPLv3 repository) is unclear. |
+| Key input in a dedicated input view | IME composition, hardware keys and the key row are handled consistently in one place; the terminal view never takes focus and only draws and handles touch. |
 | Sessions own their terminal (`TermSession`) | Terminal state and the connection survive screen recreation and session switches. |
 
 ---
@@ -67,9 +68,9 @@ The core idea is to **decouple** the PTY column count from the on-screen font si
 
 1. **Wide view**: the server is told a fixed column count (120/160/200, per host); the screen renders at a readable size and pans horizontally, following the cursor.
 2. **Pinch zoom is visual only**: the PTY size does not change, so the agent's screen is not redrawn.
-3. **Table lens**: finds box-drawing tables (thin, heavy, double lines, heavy header rules) and Markdown tables (including short alignment rows) on screen and in the scrollback. Tables broken by line wrapping are reassembled and shown natively (frozen first column, horizontal scroll). The logic lives in `assets/term/tables.js` and is covered by Node tests.
+3. **Table lens**: finds box-drawing tables (thin, heavy, double lines, heavy header rules) and Markdown tables (including short alignment rows) on screen and in the scrollback. Tables broken by line wrapping are reassembled and shown natively (frozen first column, horizontal scroll). The logic lives in `term/PanoText.kt`, covered by unit tests and a differential test against the former JavaScript.
 4. **Reader mode**: strips ANSI from the last reply and reflows it to the screen width; tables are unfolded into per-row lists.
-5. **Search output**: with tmux attached, xterm.js only holds the visible screen and the history lives in tmux (alternate screen). So inside tmux the side channel runs tmux's copy-mode search (`search-backward-text`, `search-backward` before 3.2) and tmux scrolls and highlights by itself. The query travels as printf octal escapes so it can't break the shell quoting. Without tmux, the xterm.js buffer is searched per logical line, mapped back to cells (Korean is two cells wide), and the current match is shown with a marker and decoration.
+5. **Search output**: with tmux attached, the terminal buffer only holds the visible screen and the history lives in tmux (alternate screen). So inside tmux the side channel runs tmux's copy-mode search (`search-backward-text`, `search-backward` before 3.2) and tmux scrolls and highlights by itself. The query travels as printf octal escapes so it can't break the shell quoting. Without tmux, the terminal buffer is searched per logical line, mapped back to cells (Korean is two cells wide), and the current match is shown with a marker and decoration.
 6. **Server-side hint**: `MOBILE_TERM=1` is set on connect so the agent can be asked to answer in a phone-friendly format.
 7. **Font**: bundles D2Coding (OFL 1.1) with exact CJK double-width and box-drawing widths.
 

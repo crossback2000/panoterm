@@ -38,10 +38,6 @@
     <string name="settings_remote_clip">Clipboard copy from server</string>
     <string name="settings_remote_clip_sub">Receive what you copy on the server (tmux etc.) into the phone clipboard. When on, output shown on screen can change your clipboard</string>
     <string name="settings_keep_screen">Keep screen on in the terminal</string>
-    <string name="settings_renderer">Rendering (applies when the terminal is reopened)</string>
-    <string name="settings_renderer_auto">Auto (recommended) — WebGL if there is a GPU, otherwise DOM</string>
-    <string name="settings_renderer_webgl">WebGL — fastest</string>
-    <string name="settings_renderer_dom">DOM — slower but most compatible</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_version">Current version %1$s</string>
     <string name="settings_check_updates">Check for new versions</string>
@@ -219,7 +215,6 @@
     <string name="sel_paragraph">Select paragraph</string>
     <string name="sel_block">Select message</string>
     <string name="clipboard_empty">Clipboard is empty</string>
-    <string name="term_engine_restarted">The terminal view restarted and lost the previous screen contents</string>
     <string name="hangul_indicator">한</string>
     <string name="tmux_row_hide">Hide tmux key row</string>
     <string name="tmux_row_show">Show tmux key row</string>

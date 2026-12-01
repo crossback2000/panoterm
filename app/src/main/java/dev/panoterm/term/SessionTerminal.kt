@@ -2,11 +2,9 @@ package dev.panoterm.term
 
 import android.graphics.Rect
 import dev.panoterm.App
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The terminal of one session: the xterm.js emulator (in its WebView) and its state.
+ * The terminal of one session: the native emulator and its view.
  *
  * It lives exactly as long as the session, not as long as the screen showing it. The terminal
  * screen only attaches the view while it is open, so leaving and re-entering keeps everything
@@ -27,17 +25,13 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         fun onSelectStart()
         fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String)
         fun onPasteMenu(x: Int, y: Int)
-        /** The terminal had to be re-created and its previous contents are lost. */
-        fun onRendererGone()
     }
 
     private var prompt: ApprovalPrompt? = null
     private var tables = 0
     private var selected = false
-    /** Renderer setting the view was created with or last switched to. */
-    private var renderer = ""
 
-    private val callbacks = object : TerminalWebView.Callbacks {
+    private val callbacks = object : TerminalView.Callbacks {
         // Session-level: must work whether or not a screen is open.
         override fun onReady(cols: Int, rows: Int) = session.onTerminalSize(cols, rows)
         override fun onResize(cols: Int, rows: Int) = session.onTerminalSize(cols, rows)
@@ -57,13 +51,6 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             selected = active
             ui?.onSelection(active, dragging, rect, kind, next)
         }
-        override fun onRendererGone() {
-            // Rare (the renderer was killed or crashed): the emulator state is gone with it.
-            val old = _view.value
-            _view.value = create()
-            old.destroy()
-            ui?.onRendererGone()
-        }
 
         // Screen-level: only meaningful while the terminal is on screen.
         override fun onTap() { ui?.onTap() }
@@ -74,9 +61,8 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         override fun onPasteMenu(x: Int, y: Int) { ui?.onPasteMenu(x, y) }
     }
 
-    private val _view = MutableStateFlow(create())
-    /** Replaced only if the WebView renderer process dies. */
-    val view: StateFlow<TerminalWebView> = _view
+    /** The view; it outlives any one terminal screen. */
+    val view: TerminalView = create()
 
     /** What the terminal screen needs to know; null while no screen shows this session. */
     var ui: Ui? = null
@@ -85,26 +71,23 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             // A screen that (re)opens starts from the current state.
             value?.onPrompt(prompt)
             value?.onTables(tables)
-            if (selected) _view.value.clearSelectionText()
-            // Settings → 화면 그리기 방식 applies when the terminal is opened again.
-            val r = app.settings.current.renderer
-            if (value != null && r != renderer) { renderer = r; _view.value.setRenderer(r) }
+            if (selected) view.clearSelectionText()
+            view.setTermFocused(value != null)
         }
 
     init {
-        session.attach { bytes -> app.mainExecutor.execute { _view.value.write(bytes) } }
+        session.attach { bytes -> app.mainExecutor.execute { view.write(bytes) } }
     }
 
-    private fun create(): TerminalWebView {
+    private fun create(): TerminalView {
         val host = app.hosts.get(session.host.id) ?: session.host
-        renderer = app.settings.current.renderer
         // Application context: the view outlives any one Activity.
-        return TerminalWebView(app).apply { bind(host.fontSize, host.fixedCols, renderer, callbacks) }
+        return TerminalView(app).apply { bind(host.fontSize, host.fixedCols, callbacks) }
     }
 
     fun destroy() {
         ui = null
         session.detach()
-        _view.value.destroy()
+        view.destroy()
     }
 }

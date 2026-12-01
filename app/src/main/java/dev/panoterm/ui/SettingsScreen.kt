@@ -149,20 +149,6 @@ fun SettingsScreen(
             Toggle(stringResource(R.string.settings_keep_screen), null, v.keepScreenOn) { b ->
                 app.settings.update { it.copy(keepScreenOn = b) }
             }
-            Text(stringResource(R.string.settings_renderer), style = MaterialTheme.typography.bodyLarge)
-            listOf(
-                "auto" to stringResource(R.string.settings_renderer_auto),
-                "webgl" to stringResource(R.string.settings_renderer_webgl),
-                "dom" to stringResource(R.string.settings_renderer_dom),
-            ).forEach { (id, label) ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { app.settings.update { it.copy(renderer = id) } },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = v.renderer == id, onClick = { app.settings.update { it.copy(renderer = id) } })
-                    Text(label, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
 
             Section(stringResource(R.string.settings_updates))
             Text(stringResource(R.string.settings_version, dev.panoterm.BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)

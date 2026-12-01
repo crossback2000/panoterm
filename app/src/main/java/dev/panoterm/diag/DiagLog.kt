@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
  * The app's own activity log, for bug reports. Kept on the device only, in two rotating files.
  *
  * Basic records ([i], [w], [e]) are state changes and errors: connect / disconnect / reconnect,
- * Tailscale state, renderer fallbacks, notifications. Detailed records ([d], and tailscaled's
+ * Tailscale state, terminal emulator errors, notifications. Detailed records ([d], and tailscaled's
  * backend log) are written while detailed logging is on: the default for now, while the app is
  * young and every report should carry as much as possible. The user can switch it off.
  *
