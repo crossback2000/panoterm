@@ -11,57 +11,50 @@ import java.util.concurrent.Executors
 /**
  * The app's own activity log, for bug reports. Kept on the device only, in two rotating files.
  *
- * Basic records (always on) are state changes and errors: connect / disconnect / reconnect,
- * Tailscale state, renderer fallbacks, notifications. Detailed records ([d]) are written only
- * while the user has detailed logging on, which switches itself off after [VERBOSE_MS].
+ * Basic records ([i], [w], [e]) are state changes and errors: connect / disconnect / reconnect,
+ * Tailscale state, renderer fallbacks, notifications. Detailed records ([d], and tailscaled's
+ * backend log) are written while detailed logging is on: the default for now, while the app is
+ * young and every report should carry as much as possible. The user can switch it off.
  *
  * Never log terminal output, typed input, passwords or keys. Host names and addresses are
  * hidden again by [Redact] before a report leaves the device, but don't rely on that: log a
  * session's short id ([tag]) instead of its address.
  */
 object DiagLog {
-    const val VERBOSE_MS = 24 * 60 * 60 * 1000L
-    /** Total size of the two files: about a few days of basic records. */
+    /** Total size of the two files. */
     private const val BASIC_MAX = 1L shl 20
     private const val VERBOSE_MAX = 8L shl 20
+    const val VERBOSE_DEFAULT = true
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "diag-log").apply { isDaemon = true } }
     private val time = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private var dir: File? = null
     private var prefs: android.content.SharedPreferences? = null
 
-    @Volatile private var verboseUntil = 0L
-    /** Called when detailed logging turns on or off (also when it expires). */
+    // io thread only: the open log file, its size, and lines not yet flushed.
+    private var out: java.io.Writer? = null
+    private var size = 0L
+    private val queued = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Detailed logging (persists; on by default). */
+    @Volatile var verbose = VERBOSE_DEFAULT
+        private set
+    /** Called when detailed logging is switched on or off. */
     @Volatile var onVerboseChanged: ((Boolean) -> Unit)? = null
 
     fun init(ctx: Context) {
         val d = File(ctx.filesDir, "diag").apply { mkdirs() }
         dir = d
         prefs = ctx.getSharedPreferences("diag", Context.MODE_PRIVATE)
-        verboseUntil = prefs!!.getLong("verboseUntil", 0L)
+        verbose = prefs!!.getBoolean("verbose", VERBOSE_DEFAULT)
     }
 
-    val verbose: Boolean
-        get() {
-            val until = verboseUntil
-            if (until == 0L) return false
-            if (System.currentTimeMillis() < until) return true
-            setVerbose(false)
-            return false
-        }
-
-    /** When detailed logging switches itself off (epoch ms), or 0 when it is off. */
-    val verboseUntilMs: Long get() = if (verbose) verboseUntil else 0L
-
     fun setVerbose(on: Boolean) {
-        val until = if (on) System.currentTimeMillis() + VERBOSE_MS else 0L
-        val was = verboseUntil != 0L
-        verboseUntil = until
-        prefs?.edit { putLong("verboseUntil", until) }
-        if (was != on) {
-            i("diag", if (on) "detailed logging on (24h)" else "detailed logging off")
-            onVerboseChanged?.invoke(on)
-        }
+        if (verbose == on) return
+        verbose = on
+        prefs?.edit { putBoolean("verbose", on) }
+        i("diag", if (on) "detailed logging on" else "detailed logging off")
+        onVerboseChanged?.invoke(on)
     }
 
     fun i(tag: String, msg: String) = write('I', tag, msg)
@@ -75,30 +68,55 @@ object DiagLog {
     /** Short, stable label for a session in the log (never its address). */
     fun tag(id: String) = id.take(4)
 
+    private fun stamp() = synchronized(time) { time.format(Date()) }
+
     fun write(level: Char, tag: String, msg: String) {
-        val line = "${synchronized(time) { time.format(Date()) }} $level/$tag: ${msg.replace('\n', ' ')}\n"
+        val line = "${stamp()} $level/$tag: ${msg.replace('\n', ' ')}\n"
         if (dev.panoterm.BuildConfig.DEBUG) android.util.Log.println(android.util.Log.INFO, "Pano/$tag", msg)
-        val d = dir ?: return
-        val max = if (verboseUntil != 0L) VERBOSE_MAX else BASIC_MAX
+        if (dir == null) return
+        queued.incrementAndGet()
         io.execute {
-            runCatching {
-                val f = File(d, "log.txt")
-                if (f.length() > max / 2) f.renameTo(File(d, "log.1.txt"))
-                f.appendText(line)
-            }
+            runCatching { append(line) }
+            // Flush once the burst is written (Tailscale logs come in bursts), not per line.
+            if (queued.decrementAndGet() == 0) runCatching { out?.flush() }
         }
+    }
+
+    /** io thread. Appends to log.txt, rotating it to log.1.txt at half the size limit. */
+    private fun append(line: String) {
+        val d = dir ?: return
+        val max = if (verbose) VERBOSE_MAX else BASIC_MAX
+        if (out == null) {
+            val f = File(d, "log.txt")
+            size = f.length()
+            out = java.io.BufferedWriter(java.io.FileWriter(f, true), 16 shl 10)
+        }
+        if (size > max / 2) {
+            closeOut()
+            File(d, "log.txt").renameTo(File(d, "log.1.txt"))
+            size = 0
+            out = java.io.BufferedWriter(java.io.FileWriter(File(d, "log.txt"), true), 16 shl 10)
+        }
+        out!!.write(line)
+        size += line.length // chars, close enough to bytes for a size limit
+    }
+
+    private fun closeOut() {
+        runCatching { out?.close() }
+        out = null
     }
 
     /** Everything recorded, oldest first. Blocks until earlier writes are on disk. */
     fun read(): String {
         val d = dir ?: return ""
-        runCatching { io.submit {}.get() }
+        runCatching { io.submit { runCatching { out?.flush() } }.get() }
         return listOf("log.1.txt", "log.txt").joinToString("") { runCatching { File(d, it).readText() }.getOrDefault("") }
     }
 
     fun clear() {
         val d = dir ?: return
         io.execute {
+            closeOut()
             File(d, "log.txt").delete()
             File(d, "log.1.txt").delete()
         }
@@ -119,8 +137,9 @@ object DiagLog {
                     append(ex.stackTraceToString())
                 }
                 crashFile?.writeText(text)
-                // Synchronous: the process is about to end.
-                dir?.let { File(it, "log.txt").appendText("${synchronized(time) { time.format(Date()) }} E/crash: ${ex.javaClass.name}: ${ex.message?.replace('\n', ' ')}\n") }
+                // The process is about to end: write the last line and flush, waiting briefly.
+                val line = "${stamp()} E/crash: ${ex.javaClass.name}: ${ex.message?.replace('\n', ' ')}\n"
+                io.submit { runCatching { append(line); out?.flush() } }.get(1, java.util.concurrent.TimeUnit.SECONDS)
             }
             prev?.uncaughtException(th, ex)
         }

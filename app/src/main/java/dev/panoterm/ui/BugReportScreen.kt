@@ -66,7 +66,7 @@ fun BugReportScreen(app: App, onBack: () -> Unit) {
     val hasCrash = remember { DiagLog.pendingCrash() != null }
     var includeLogs by remember { mutableStateOf(true) }
     var includeCrash by remember { mutableStateOf(hasCrash) }
-    var verboseUntil by remember { mutableStateOf(DiagLog.verboseUntilMs) }
+    var verbose by remember { mutableStateOf(DiagLog.verbose) }
     var report by remember { mutableStateOf<BugReport.Report?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
@@ -105,15 +105,11 @@ fun BugReportScreen(app: App, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.bug_verbose), style = MaterialTheme.typography.bodyLarge)
-                    val sub = if (verboseUntil > 0) {
-                        val at = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(verboseUntil))
-                        stringResource(R.string.bug_verbose_on, at)
-                    } else stringResource(R.string.bug_verbose_sub)
-                    Text(sub, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.bug_verbose_sub), style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = verboseUntil > 0, onCheckedChange = { on ->
+                Switch(checked = verbose, onCheckedChange = { on ->
                     DiagLog.setVerbose(on)
-                    verboseUntil = DiagLog.verboseUntilMs
+                    verbose = on
                     reload++
                 })
             }

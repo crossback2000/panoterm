@@ -195,8 +195,8 @@ Without a hardware keyboard, use the on-screen key row. The default set is Tab, 
 
 **Settings → Report a bug** (or **⋮ → Report a bug** in the terminal) opens a new GitHub issue with the environment and the app's recent activity log filled in. You see everything before it is sent, and the issue is posted from your own GitHub account; the app itself sends nothing anywhere.
 
-- **Basic log** (always on): connects, disconnects and reconnects, Tailscale state, network changes, renderer fallbacks, notifications, updates and errors. Up to about 1 MB, rotating, on the device.
-- **Detailed log** (only when you turn it on): adds Tailscale's backend log and finer-grained events. Up to about 8 MB; switches itself off after 24 hours. For a problem you can repeat, turn it on, repeat it, then send the report.
+- **Detailed log** (on by default): connects, disconnects and reconnects, Tailscale state and backend log, network changes, renderer fallbacks, notifications, updates, errors and finer-grained events. Up to about 8 MB, rotating, on the device.
+- Turning detailed logging off (in the bug report screen) keeps only state changes and errors, up to about 1 MB.
 - **Crashes**: the stack trace is saved, and the next start offers to report it.
 - **Hidden**: server addresses, host and user names, tmux session names, tailnet names and IP addresses, e-mail addresses, URLs, Tailscale keys and private keys. Terminal contents and typed commands are never recorded.
 - A long log is cut to its newest lines in the issue; **Save as file** and attach it for the rest.

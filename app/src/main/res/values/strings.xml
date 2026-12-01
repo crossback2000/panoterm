@@ -403,8 +403,7 @@
     <string name="bug_settings_sub">Opens a GitHub issue with the app\'s recent log filled in. You see everything before it is sent.</string>
     <string name="bug_intro">The report below goes into a new GitHub issue (you need a GitHub account). Server addresses, host and user names, IP addresses and keys are hidden, and terminal contents are never recorded. Check it before you send.</string>
     <string name="bug_verbose">Detailed logging</string>
-    <string name="bug_verbose_sub">For a problem you can make happen again: turn this on, repeat the problem, then send the report. Switches itself off after 24 hours.</string>
-    <string name="bug_verbose_on">On · switches off at %1$s</string>
+    <string name="bug_verbose_sub">Also records finer-grained events and Tailscale\'s internal log, so a report shows more of what led to the problem. Kept on the device only (up to about 8 MB). Off: only state changes and errors (about 1 MB).</string>
     <string name="bug_include_logs">Include the log</string>
     <string name="bug_include_crash">Include the last crash</string>
     <string name="bug_open_issue">Open GitHub issue</string>

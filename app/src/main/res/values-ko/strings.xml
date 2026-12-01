@@ -396,8 +396,7 @@
     <string name="bug_settings_sub">앱의 최근 기록을 채운 GitHub 이슈 작성 화면을 열어요. 보내기 전에 내용을 모두 볼 수 있어요.</string>
     <string name="bug_intro">아래 보고서가 새 GitHub 이슈에 들어가요(GitHub 계정이 필요해요). 서버 주소, 호스트·사용자 이름, IP 주소, 키는 가려지고, 터미널 화면 내용은 처음부터 기록하지 않아요. 보내기 전에 확인하세요.</string>
     <string name="bug_verbose">상세 기록</string>
-    <string name="bug_verbose_sub">다시 일으킬 수 있는 문제라면 이걸 켜고 문제를 한 번 더 겪은 뒤 보내 주세요. 24시간 뒤 저절로 꺼져요.</string>
-    <string name="bug_verbose_on">켜짐 · %1$s에 저절로 꺼져요</string>
+    <string name="bug_verbose_sub">세부 동작과 Tailscale 내부 로그까지 남겨서, 문제가 생기기 전 상황을 더 자세히 보낼 수 있어요. 기기에만 저장돼요(최대 약 8MB). 끄면 상태 변화와 오류만 남겨요(약 1MB).</string>
     <string name="bug_include_logs">기록 포함</string>
     <string name="bug_include_crash">마지막 비정상 종료 기록 포함</string>
     <string name="bug_open_issue">GitHub 이슈 열기</string>
