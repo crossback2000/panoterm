@@ -42,7 +42,8 @@ Tuned on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supported: 
 │  Go core (core.aar)                                             │
 │   node.go     tsnet: userspace Tailscale node                   │
 │   ssh.go      SSH sessions, PTY, keepalive                      │
-│   extras.go   SFTP upload, port forwarding (auto-close on idle) │
+│   extras.go   upload pruning, port forwarding (auto-close)      │
+│   transfer.go streaming upload/download (SFTP, pipelined)       │
 │   files.go    listing, reading, atomic saves                    │
 │   keys.go · hwkey.go  key generation/import, delegated signing  │
 └─────────────────────────────────────────────────────────────────┘

@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.panoterm.data.Host
+import dev.panoterm.term.Incoming
 import dev.panoterm.term.KeyAuthPrompt
+import dev.panoterm.term.TermSession
 import dev.panoterm.term.Prompts
 import dev.panoterm.term.TerminalInputView
 import dev.panoterm.ui.HostEditScreen
@@ -118,20 +120,28 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    /** Opens (or resumes) a session for [h], asking for biometrics first if configured. */
-    fun connectHost(h: Host) {
+    /**
+     * Opens (or resumes) a session for [h], asking for biometrics first if configured.
+     * [onOpen] gets the session before its screen shows (e.g. to hand it a shared file).
+     */
+    fun connectHost(h: Host, onOpen: (TermSession) -> Unit = {}) {
         Shortcuts.reportUsed(this, h.id)
-        if (App.instance.sessions.sessions.value.any { it.host.id == h.id }) {
-            navRequest.value = Screen.Terminal(App.instance.sessions.open(h).id)
-            return
+        fun go() {
+            val s = App.instance.sessions.open(h)
+            onOpen(s)
+            navRequest.value = Screen.Terminal(s.id)
         }
+        if (App.instance.sessions.sessions.value.any { it.host.id == h.id }) return go()
         // Such a key asks for its own check while connecting; don't ask twice.
-        if (!h.usePassword && h.keyId?.let { App.instance.keys.get(it) }?.userAuth == true) {
-            navRequest.value = Screen.Terminal(App.instance.sessions.open(h).id)
-            return
-        }
-        requireAuth(getString(R.string.auth_connect, h.title)) { navRequest.value = Screen.Terminal(App.instance.sessions.open(h).id) }
+        if (!h.usePassword && h.keyId?.let { App.instance.keys.get(it) }?.userAuth == true) return go()
+        requireAuth(getString(R.string.auth_connect, h.title)) { go() }
     }
+
+    /** Files or text shared from another app, waiting for the user to pick a session. */
+    val pendingShare = MutableStateFlow<Incoming?>(null)
+
+    /** The session shown last: offered first when something is shared. */
+    var lastSessionId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +161,8 @@ class MainActivity : FragmentActivity() {
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) requestPermissions.launch(wanted.toTypedArray())
         handleIntent(intent)
+        // A share is handled once, not again when the Activity is recreated.
+        if (savedInstanceState == null) handleShare(intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Box(
@@ -193,8 +205,29 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
+        handleShare(intent)
     }
 
+    /** "Share → PanoTerm" from another app: files (one or several) or plain text. */
+    private fun handleShare(i: Intent?) {
+        if (i == null || (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE)) return
+        val uris = buildList {
+            if (i.action == Intent.ACTION_SEND_MULTIPLE) {
+                androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { addAll(it) }
+            } else {
+                androidx.core.content.IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { add(it) }
+            }
+            // Some apps put the files only in ClipData.
+            if (isEmpty()) i.clipData?.let { c -> for (n in 0 until c.itemCount) c.getItemAt(n).uri?.let { add(it) } }
+        }.filter {
+            // Only another app's documents: never file:// or our own package's data.
+            it.scheme == "content" && it.authority?.startsWith(packageName) != true
+        }
+        val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        if (uris.isEmpty() && text.isNullOrBlank()) return
+        dev.panoterm.diag.DiagLog.i("share", "received ${uris.size} file(s)${if (text != null) " + text" else ""}")
+        pendingShare.value = Incoming(uris, text)
+    }
     private fun handleIntent(i: Intent?) {
         val app = App.instance
         i?.getStringExtra(Notifier.EXTRA_SESSION)?.let { id ->
@@ -304,6 +337,26 @@ private fun AppRoot(activity: MainActivity) {
 
     LaunchedEffect(nav) {
         nav?.let { screen = it; activity.navRequest.value = null }
+    }
+    LaunchedEffect(screen) { (screen as? Screen.Terminal)?.let { activity.lastSessionId = it.sessionId } }
+
+    // Shared from another app: straight to the only open session, else let the user pick.
+    val share by activity.pendingShare.collectAsState()
+    share?.let { inc ->
+        dev.panoterm.ui.ShareTarget(
+            app = app,
+            lastSessionId = activity.lastSessionId,
+            onSession = { s ->
+                activity.pendingShare.value = null
+                s.incoming.value = inc
+                screen = Screen.Terminal(s.id)
+            },
+            onHost = { h ->
+                activity.pendingShare.value = null
+                activity.connectHost(h) { it.incoming.value = inc }
+            },
+            onDismiss = { activity.pendingShare.value = null },
+        )
     }
     LaunchedEffect(hosts) { Shortcuts.refresh(activity, hosts) }
 

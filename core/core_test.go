@@ -14,15 +14,18 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -110,10 +113,10 @@ func (ts *testServer) serve(c net.Conn, cfg *ssh.ServerConfig) {
 			go ts.session(ch, creqs)
 		case "direct-tcpip":
 			var p struct {
-				Host       string
-				Port       uint32
-				OrigHost   string
-				OrigPort   uint32
+				Host     string
+				Port     uint32
+				OrigHost string
+				OrigPort uint32
 			}
 			if err := ssh.Unmarshal(nc.ExtraData(), &p); err != nil {
 				nc.Reject(ssh.ConnectionFailed, "bad payload")
@@ -408,6 +411,48 @@ func TestSessionEndToEnd(t *testing.T) {
 		t.Fatal("fresh upload was removed")
 	}
 
+	// Streaming upload of a file bigger than the read-ahead, handed over in uneven pieces.
+	big := make([]byte, 3<<20+12345)
+	for i := range big {
+		big[i] = byte(i * 7 % 251)
+	}
+	src := &fakeSource{data: big}
+	bp, err := s.UploadStream("보고서 (최종).pdf", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(bp, "-보고서__최종_.pdf") {
+		t.Fatalf("remote path %q", bp)
+	}
+	if got, _ := os.ReadFile(filepath.Join(upDir, path.Base(bp))); !bytes.Equal(got, big) {
+		t.Fatal("streamed upload differs")
+	}
+
+	// A source that fails midway leaves nothing behind.
+	upBefore, _ := os.ReadDir(upDir)
+	if _, err := s.UploadStream("broken.bin", &fakeSource{data: big, failAt: 1 << 20}); err == nil {
+		t.Fatal("failing source: no error")
+	}
+	if after, _ := os.ReadDir(upDir); len(after) != len(upBefore) {
+		t.Fatalf("partial upload left behind: %d files, was %d", len(after), len(upBefore))
+	}
+
+	// Download back to the phone.
+	sink := &fakeSink{}
+	n, err := s.Download(bp, sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != int64(len(big)) || sink.size != int64(len(big)) || !bytes.Equal(sink.buf.Bytes(), big) {
+		t.Fatalf("download: n=%d size=%d len=%d", n, sink.size, sink.buf.Len())
+	}
+	if _, err := s.Download("~/.cache", &fakeSink{}); err == nil {
+		t.Fatal("download of a folder: no error")
+	}
+	if _, err := s.Download(bp, &fakeSink{failAt: 1 << 20}); err == nil {
+		t.Fatal("failing sink: no error")
+	}
+
 	// Local port forward to a TCP echo server "on the remote side".
 	echoLn, _ := net.Listen("tcp", "127.0.0.1:0")
 	defer echoLn.Close()
@@ -697,5 +742,68 @@ func TestSetInterfaces(t *testing.T) {
 	defer envMu.Unlock()
 	if len(dnsServers) != 2 {
 		t.Fatalf("dns: %v", dnsServers)
+	}
+}
+
+type fakeSource struct {
+	data   []byte
+	off    int
+	calls  int
+	failAt int
+}
+
+func (f *fakeSource) Read(max int) ([]byte, error) {
+	if f.failAt > 0 && f.off >= f.failAt {
+		return nil, errors.New("cancelled")
+	}
+	f.calls++
+	n := max
+	if f.calls%3 == 0 {
+		n = max/3 + 1 // short reads happen with real streams too
+	}
+	if n > len(f.data)-f.off {
+		n = len(f.data) - f.off
+	}
+	b := f.data[f.off : f.off+n]
+	f.off += n
+	return b, nil
+}
+
+type fakeSink struct {
+	buf    bytes.Buffer
+	size   int64
+	failAt int
+}
+
+func (f *fakeSink) Start(size int64) error { f.size = size; return nil }
+
+func (f *fakeSink) Write(p []byte) error {
+	if f.failAt > 0 && f.buf.Len() >= f.failAt {
+		return errors.New("cancelled")
+	}
+	f.buf.Write(p)
+	return nil
+}
+
+func TestUploadName(t *testing.T) {
+	for in, want := range map[string]string{
+		"my shot.png":        "my_shot.png",
+		`C:\dir\a b.txt`:     "a_b.txt",
+		"x/../../etc/passwd": "passwd",
+		"rm -rf $(x);`y`.sh": "rm_-rf___x___y_.sh",
+		"한글 파일.hwp":          "한글_파일.hwp",
+		"":                   "upload",
+		"..":                 "upload",
+		"/":                  "upload",
+		"a\nb\x00.txt":       "a_b_.txt",
+	} {
+		if got := uploadName(in); got != want {
+			t.Errorf("uploadName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	long := strings.Repeat("가", 100) + ".tar.gz"
+	got := uploadName(long)
+	if len(got) > uploadNameMax || !strings.HasSuffix(got, ".gz") || !utf8.ValidString(got) {
+		t.Errorf("long name -> %q (%d bytes)", got, len(got))
 	}
 }

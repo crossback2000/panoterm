@@ -1,14 +1,12 @@
 package core
 
-// Session extras: SFTP upload (images for Claude Code) and local port forwarding
+// Session extras: pruning of uploads (see transfer.go) and local port forwarding
 // (preview a dev server running on the remote host in the phone's browser).
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net"
-	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -19,51 +17,6 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
-
-// UploadFile stores data under ~/.cache/panoterm/ on the server and returns the
-// absolute remote path (suitable for pasting into a Claude Code prompt).
-func (s *Session) UploadFile(name string, data []byte) (string, error) {
-	c, err := s.sftpc()
-	if err != nil {
-		return "", err
-	}
-
-	dir := uploadDir
-	if err := c.MkdirAll(dir); err != nil {
-		return "", fmt.Errorf("mkdir %s: %w", dir, err)
-	}
-	// Screenshots can be sensitive: keep them readable by the user only.
-	_ = c.Chmod(dir, 0o700)
-	base := path.Base(strings.ReplaceAll(name, "\\", "/"))
-	base = strings.Map(func(r rune) rune {
-		if r == '/' || r == ' ' || r < 0x20 {
-			return '_'
-		}
-		return r
-	}, base)
-	if base == "" || base == "." {
-		base = "upload"
-	}
-	p := path.Join(dir, fmt.Sprintf("%d-%s", time.Now().Unix(), base))
-	f, err := c.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
-	if err != nil {
-		s.sftpFailed(c, err)
-		return "", err
-	}
-	_ = c.Chmod(p, 0o600) // before any data is written
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return "", err
-	}
-	if err := f.Close(); err != nil {
-		return "", err
-	}
-	pruneUploads(c, dir, time.Now().Add(-uploadMaxAge))
-	if abs, err := c.RealPath(p); err == nil {
-		return abs, nil
-	}
-	return p, nil
-}
 
 const (
 	uploadDir    = ".cache/panoterm"

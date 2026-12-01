@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -198,22 +199,53 @@ fun TerminalScreen(
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val mime = ctx.contentResolver.getType(uri) ?: "image/png"
-        val ext = mime.substringAfter('/').substringBefore(';').replace("jpeg", "jpg").ifBlank { "png" }
-        val bytes = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        if (bytes == null) {
-            Toast.makeText(ctx, res.getString(R.string.image_unreadable), Toast.LENGTH_SHORT).show()
-            return@rememberLauncherForActivityResult
-        }
-        Toast.makeText(ctx, res.getString(R.string.uploading, bytes.size / 1024), Toast.LENGTH_SHORT).show()
-        session.upload("image.$ext", bytes) { r ->
+    /** Uploads the picked files one after another, typing each path in as it lands. */
+    fun uploadUris(uris: List<android.net.Uri>, fallbackName: (String?) -> String) {
+        val uri = uris.firstOrNull() ?: return
+        val (name, size) = displayNameAndSize(ctx, uri)
+        session.upload(name ?: fallbackName(ctx.contentResolver.getType(uri)), size, { ctx.contentResolver.openInputStream(uri) }) { r ->
             r.onSuccess { path ->
                 input.settle()
                 session.send("$path ")
-                Toast.makeText(ctx, res.getString(R.string.upload_done), Toast.LENGTH_SHORT).show()
-            }.onFailure { Toast.makeText(ctx, res.getString(R.string.upload_failed, it.message ?: it.toString()), Toast.LENGTH_LONG).show() }
+                if (uris.size == 1) Toast.makeText(ctx, res.getString(R.string.upload_done), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                val msg = if (it is TermSession.TransferCancelled) res.getString(R.string.transfer_cancelled)
+                else res.getString(R.string.upload_failed, it.message ?: it.toString())
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            }
+            // A cancel or failure stops the rest of the batch too.
+            if (r.isSuccess) uploadUris(uris.drop(1), fallbackName)
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        uploadUris(listOf(uri)) { mime ->
+            "image." + (mime ?: "image/png").substringAfter('/').substringBefore(';').replace("jpeg", "jpg").ifBlank { "png" }
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uploadUris(uris) { mime ->
+            val ext = mime?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+            if (ext != null) "file.$ext" else "file"
+        }
+    }
+
+    // Shared from another app: upload / paste once the session is connected.
+    val incoming by session.incoming.collectAsState()
+    LaunchedEffect(incoming, state) {
+        val inc = incoming ?: return@LaunchedEffect
+        if (state != TermSession.State.CONNECTED) return@LaunchedEffect
+        session.incoming.value = null
+        if (inc.uris.isNotEmpty()) {
+            uploadUris(inc.uris) { mime ->
+                val ext = mime?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+                if (ext != null) "file.$ext" else "file"
+            }
+        } else if (!inc.text.isNullOrEmpty()) {
+            input.settle()
+            session.paste(inc.text)
         }
     }
 
@@ -227,6 +259,7 @@ fun TerminalScreen(
             "palette" -> paletteOpen = true
             "compose" -> composerOpen = true
             "image" -> imagePickerLaunch()
+            "attach" -> filePicker.launch(arrayOf("*/*"))
             "ports" -> portsOpen = true
             "files" -> filesOpen = true
             "search" -> if (searchOpen) closeSearch() else searchOpen = true
@@ -535,6 +568,9 @@ fun TerminalScreen(
                 onClose = { filesOpen = false },
             )
         }
+
+        // Over both the terminal's and the file browser's top bars.
+        TransferBar(session, Modifier.align(Alignment.TopCenter).padding(top = 44.dp))
     }
 
     if (portsOpen) PortsDialog(session) { portsOpen = false }

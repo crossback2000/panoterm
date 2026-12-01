@@ -35,6 +35,7 @@ val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
     TopAction("compose", "✎", str(R.string.top_compose)),
     TopAction("palette", "⚡", str(R.string.top_palette)),
     TopAction("image", "🖼", str(R.string.top_image)),
+    TopAction("attach", "📎", str(R.string.top_attach)),
     TopAction("files", "📁", str(R.string.top_files)),
     TopAction("ports", "⇄", str(R.string.top_ports)),
     TopAction("paste", "📋", str(R.string.key_paste)),
