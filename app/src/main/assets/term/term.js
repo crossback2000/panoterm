@@ -391,6 +391,7 @@ function start() {
     if (before(p, sel.a)) selectRange(p, sel.b);
     else if (before(sel.b, p)) selectRange(sel.a, p);
     else selectRange(sel.a, sel.b);
+    magnifyCell(p);
   }
   window.selectAllText = function () {
     smart = { p: smart ? smart.p : null, kind: '', level: 'all', text: null };
@@ -464,6 +465,14 @@ function start() {
   // near the top / bottom edge the view scrolls on its own.
 
   // The selection's first and last cell (inclusive), or null.
+  // Loupe over the middle of cell [p] (the end being moved), drawn by Android above it.
+  function magnifyCell(p) {
+    const sc = screenNode();
+    if (!sc) return;
+    const r = sc.getBoundingClientRect();
+    const cw = r.width / term.cols, ch = r.height / term.rows;
+    Bridge.magnify(r.left + (p.col + 0.5) * cw, r.top + (p.row - term.buffer.active.viewportY + 0.5) * ch);
+  }
   function selEnds() {
     const pos = term.hasSelection() && term.getSelectionPosition();
     if (!pos) return null;
@@ -494,6 +503,7 @@ function start() {
     const p = cellAt({ clientX: d.x - d.dx, clientY: d.y - d.dy });
     if (before(p, d.fixed)) selectRange(p, d.fixed);
     else selectRange(d.fixed, p);
+    magnifyCell(p);
   }
   // Edge auto-scroll. The handle hangs below its row, so the bottom zone is judged by the
   // finger itself (it can't reach below the view), the top one by the row it points at.
@@ -534,6 +544,7 @@ function start() {
       // Raw cells from here on: the clean input / message text no longer matches.
       smart = { p: smart ? smart.p : m, kind: '', level: 'custom', text: null };
       reportSelection(); // hides the toolbar while dragging
+      magnifyCell(m);
     };
   }
   function onHandleMove(e) {
@@ -548,6 +559,7 @@ function start() {
     e.preventDefault(); e.stopPropagation();
     clearInterval(handleDrag.timer);
     handleDrag = null;
+    Bridge.magnifyEnd();
     reportSelection(); // show the toolbar again
   }
   [[hStart, 's'], [hEnd, 'e']].forEach(function (h) {
@@ -627,6 +639,7 @@ function start() {
     clearTimeout(pressTimer); pressTimer = 0;
     if (sel && e.touches.length === 0) {
       sel = null; pan = null;
+      Bridge.magnifyEnd();
       reportSelection(); // drag finished: show the toolbar
       e.preventDefault(); e.stopPropagation();
       return;
