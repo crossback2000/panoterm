@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -19,7 +20,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.panoterm.App
 import dev.panoterm.R
+import dev.panoterm.diag.Attachments
 import dev.panoterm.diag.BugReport
 import dev.panoterm.diag.DiagLog
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +57,14 @@ private const val PREVIEW_LINES = 300
 
 /**
  * Bug report: the user sees exactly what will be sent (already redacted), then opens a GitHub
- * issue with it filled in, or saves the whole report as a file to attach.
+ * issue with it filled in. The whole report and the screenshot can't go through the link, so
+ * they are saved to Downloads / Pictures and the issue's attachment field names them.
+ *
+ * [screenshot]: opened from the terminal, which captured itself just before (see [Attachments]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BugReportScreen(app: App, onBack: () -> Unit) {
+fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
@@ -69,21 +74,18 @@ fun BugReportScreen(app: App, onBack: () -> Unit) {
     var verbose by remember { mutableStateOf(DiagLog.verbose) }
     var report by remember { mutableStateOf<BugReport.Report?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var shot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var includeShot by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+
+    LaunchedEffect(screenshot) {
+        if (screenshot) shot = withContext(Dispatchers.IO) {
+            runCatching { android.graphics.BitmapFactory.decodeFile(Attachments.screenshotFile(ctx).path) }.getOrNull()
+        }
+    }
 
     LaunchedEffect(includeLogs, includeCrash, reload) {
         report = withContext(Dispatchers.IO) { BugReport.build(app, includeLogs, includeCrash) }
-    }
-
-    val savePicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        val r = report
-        if (uri != null && r != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(r.full().toByteArray()) } }.isSuccess
-            }
-            Toast.makeText(ctx, res.getString(if (ok) R.string.bug_saved else R.string.bug_save_failed), Toast.LENGTH_SHORT).show()
-        }
     }
 
     Scaffold(
@@ -118,24 +120,53 @@ fun BugReportScreen(app: App, onBack: () -> Unit) {
             CheckRow(stringResource(R.string.bug_include_logs), includeLogs) { includeLogs = it }
             if (hasCrash) CheckRow(stringResource(R.string.bug_include_crash), includeCrash) { includeCrash = it }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = report != null, onClick = {
-                    val r = report ?: return@Button
+            val bmp = shot
+            if (bmp != null) {
+                CheckRow(stringResource(R.string.bug_include_screenshot), includeShot) { includeShot = it }
+                Text(stringResource(R.string.bug_screenshot_warning), style = MaterialTheme.typography.bodySmall)
+                if (includeShot) androidx.compose.foundation.Image(
+                    bmp.asImageBitmap(), contentDescription = stringResource(R.string.bug_include_screenshot),
+                    modifier = Modifier.height(220.dp),
+                )
+            }
+
+            Button(enabled = report != null && !sending, onClick = {
+                val r = report ?: return@Button
+                sending = true
+                scope.launch {
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                    val reportName = "panoterm-report-$stamp.txt"
+                    val shotName = "panoterm-screenshot-$stamp.png"
+                    val withShot = bmp != null && includeShot
+                    // The whole report (the link can only carry the newest log lines) and the screenshot.
+                    val (reportSaved, shotSaved) = withContext(Dispatchers.IO) {
+                        val a = Attachments.saveToDownloads(ctx, reportName, "text/plain", r.full().toByteArray())
+                        val b = withShot && runCatching { Attachments.screenshotFile(ctx).readBytes() }.getOrNull()
+                            ?.let { Attachments.saveToPictures(ctx, shotName, it) } == true
+                        a to b
+                    }
+                    val files = buildList {
+                        if (reportSaved) add(res.getString(R.string.bug_attach_report, "${Attachments.FOLDER}/$reportName"))
+                        if (shotSaved) add(res.getString(R.string.bug_attach_screenshot, "${Attachments.FOLDER}/$shotName"))
+                    }
+                    val hint = if (files.isEmpty()) null else res.getString(R.string.bug_attach_hint) + "\n" + files.joinToString("\n") { "- $it" }
                     val title = if (includeCrash) r.crash?.let { crashTitle(it) } else null
-                    val link = BugReport.issueUrl(r, title)
+                    val link = BugReport.issueUrl(r, title, hint)
+                    sending = false
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link.url.toUri())) }
                         .onSuccess {
                             if (includeCrash) DiagLog.clearCrash()
-                            if (!link.complete) Toast.makeText(ctx, res.getString(R.string.bug_truncated), Toast.LENGTH_LONG).show()
+                            val msg = when {
+                                files.isNotEmpty() -> res.getString(R.string.bug_files_saved)
+                                !link.complete -> res.getString(R.string.bug_truncated)
+                                else -> null
+                            }
+                            if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                         }
                         .onFailure { Toast.makeText(ctx, res.getString(R.string.no_browser), Toast.LENGTH_LONG).show() }
-                }) { Text(stringResource(R.string.bug_open_issue)) }
-                OutlinedButton(enabled = report != null, onClick = {
-                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
-                    savePicker.launch("panoterm-report-$stamp.txt")
-                }) { Text(stringResource(R.string.bug_save_file)) }
-            }
-            Text(stringResource(R.string.bug_screenshot_hint), style = MaterialTheme.typography.bodySmall)
+                }
+            }) { Text(stringResource(R.string.bug_open_issue)) }
+            Text(stringResource(R.string.bug_attach_note), style = MaterialTheme.typography.bodySmall)
 
             HorizontalDivider()
             Text(stringResource(R.string.bug_preview), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

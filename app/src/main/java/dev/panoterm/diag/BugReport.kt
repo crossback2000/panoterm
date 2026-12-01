@@ -102,10 +102,11 @@ object BugReport {
      * URLs, so the log field gets only the newest lines that fit in [maxLength]; the full report
      * goes along as a file.
      */
-    fun issueUrl(report: Report, title: String?, maxLength: Int = 7000): IssueLink {
+    fun issueUrl(report: Report, title: String?, attachments: String? = null, maxLength: Int = 7000): IssueLink {
         val base = "https://github.com/${UpdateChecker.REPO}/issues/new?template=$ISSUE_TEMPLATE" +
             (if (title != null) "&title=" + enc(title) else "") +
-            "&environment=" + enc(report.environment + "\n\n" + report.state)
+            "&environment=" + enc(report.environment + "\n\n" + report.state) +
+            (if (attachments != null) "&attachments=" + enc(attachments) else "")
         val crashPart = report.crash?.let { crashSummary(it) }.orEmpty()
         val room = maxLength - base.length - "&logs=".length - enc(crashPart).length
         val tail = fitTail(report.logs, room)

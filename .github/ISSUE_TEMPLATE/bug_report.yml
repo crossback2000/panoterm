@@ -35,10 +35,10 @@ body:
     id: logs
     attributes:
       label: 기록 / Log
-      description: 길면 앱에서 '파일로 저장'한 보고서를 아래 첨부 칸에 올려 주세요. / If it is long, attach the report saved with 'Save as file' below.
+      description: 최근 기록만 들어가요. 전체 보고서는 아래 첨부 칸에 올려 주세요. / The newest lines only; attach the full report below.
       render: text
   - type: textarea
     id: attachments
     attributes:
       label: 첨부 / Attachments
-      description: 저장한 보고서 파일, 스크린샷, 화면 녹화 / The saved report file, screenshots, screen recordings
+      description: 앱이 다운로드/PanoTerm, 사진/PanoTerm에 저장한 전체 보고서와 스크린샷을 이 칸 아래 'Paste, drop, or click to add files'로 올려 주세요. / Add the full report and screenshot the app saved to Downloads/PanoTerm and Pictures/PanoTerm with 'Paste, drop, or click to add files' below this field.

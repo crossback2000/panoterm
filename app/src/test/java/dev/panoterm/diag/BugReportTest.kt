@@ -42,6 +42,14 @@ class BugReportTest {
         assertTrue(got.endsWith("line 2000"))
     }
 
+    @Test fun attachmentHintCountsTowardLimit() {
+        val hint = "Saved on the phone, please attach:\n- Full report: Downloads/PanoTerm/panoterm-report-1.txt"
+        val logs = (1..2000).joinToString("\n") { "line $it" }
+        val link = BugReport.issueUrl(report(logs), null, hint, maxLength = 7000)
+        assertEquals(hint, param(link.url, "attachments"))
+        assertTrue(link.url.length <= 7000)
+    }
+
     @Test fun noLogsNoParam() {
         val link = BugReport.issueUrl(report(""), null)
         assertEquals(null, param(link.url, "logs"))

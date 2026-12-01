@@ -69,7 +69,7 @@ sealed interface Screen {
     data class EditHost(val id: String?, val prefill: Host? = null) : Screen
     data class Terminal(val sessionId: String) : Screen
     /** [back]: where ← returns (settings, or the terminal it was opened from). */
-    data class BugReport(val back: Screen = Settings) : Screen
+    data class BugReport(val back: Screen = Settings, val screenshot: Boolean = false) : Screen
 }
 
 class MainActivity : FragmentActivity() {
@@ -341,7 +341,7 @@ private fun AppRoot(activity: MainActivity) {
             onBugReport = { screen = Screen.BugReport() },
             onBack = { screen = Screen.Hosts },
         )
-        is Screen.BugReport -> dev.panoterm.ui.BugReportScreen(app) { screen = s.back }
+        is Screen.BugReport -> dev.panoterm.ui.BugReportScreen(app, s.screenshot) { screen = s.back }
         Screen.Licenses -> LicensesScreen(onBack = { screen = Screen.Settings })
         Screen.KeyBarEditor -> dev.panoterm.ui.KeyBarEditorScreen(app) { screen = Screen.Settings }
         Screen.Snippets -> dev.panoterm.ui.SnippetsEditorScreen(app) { screen = Screen.Settings }
@@ -356,7 +356,10 @@ private fun AppRoot(activity: MainActivity) {
                     app = app, session = session, activity = activity,
                     onBack = { screen = Screen.Hosts },
                     onSwitch = { screen = Screen.Terminal(it.id) },
-                    onBugReport = { screen = Screen.BugReport(s) },
+                    // Capture the terminal as it is now, for the report.
+                    onBugReport = {
+                        dev.panoterm.diag.Attachments.captureScreen(activity) { ok -> screen = Screen.BugReport(s, screenshot = ok) }
+                    },
                 )
             }
         }

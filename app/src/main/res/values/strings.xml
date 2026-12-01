@@ -407,16 +407,19 @@
     <string name="bug_include_logs">Include the log</string>
     <string name="bug_include_crash">Include the last crash</string>
     <string name="bug_open_issue">Open GitHub issue</string>
-    <string name="bug_save_file">Save as file</string>
-    <string name="bug_screenshot_hint">A screenshot or screen recording helps with display problems: add it to the issue in GitHub.</string>
+    <string name="bug_include_screenshot">Include the screenshot</string>
+    <string name="bug_screenshot_warning">The screen as it was when you opened this, as is: nothing on it is hidden. Leave it out if it shows something private.</string>
+    <string name="bug_attach_note">The full report (and the screenshot) are saved to Downloads/PanoTerm and Pictures/PanoTerm. GitHub can\'t take files through a link, so add them in the issue\'s Attachments field: they are the newest files in the picker.</string>
+    <string name="bug_attach_hint">Saved on the phone, please attach:</string>
+    <string name="bug_attach_report">Full report: Downloads/%1$s</string>
+    <string name="bug_attach_screenshot">Screenshot: Pictures/%1$s</string>
+    <string name="bug_files_saved">Files to attach are saved. Add them in the issue\'s Attachments field (PanoTerm folders in Downloads and Pictures).</string>
     <string name="bug_preview">What will be sent</string>
     <plurals name="bug_preview_tail">
         <item quantity="one">The last %1$d of %2$d log line (the saved file has all of them)</item>
         <item quantity="other">The last %1$d of %2$d log lines (the saved file has all of them)</item>
     </plurals>
-    <string name="bug_truncated">The log is too long for the link, so only its newest lines are in the issue. Use \'Save as file\' and attach it to the issue for the rest.</string>
-    <string name="bug_saved">Report saved</string>
-    <string name="bug_save_failed">Could not save the report</string>
+    <string name="bug_truncated">The log is too long for the link, so only its newest lines are in the issue.</string>
     <string name="bug_clear">Clear the log</string>
     <string name="bug_cleared">Log cleared</string>
     <string name="no_browser">No app can open the link</string>

@@ -199,7 +199,8 @@ Without a hardware keyboard, use the on-screen key row. The default set is Tab, 
 - Turning detailed logging off (in the bug report screen) keeps only state changes and errors, up to about 1 MB.
 - **Crashes**: the stack trace is saved, and the next start offers to report it.
 - **Hidden**: server addresses, host and user names, tmux session names, tailnet names and IP addresses, e-mail addresses, URLs, Tailscale keys and private keys. Terminal contents and typed commands are never recorded.
-- A long log is cut to its newest lines in the issue; **Save as file** and attach it for the rest.
+- **Attachments**: GitHub does not take files through a link, so opening the issue saves the full report to `Downloads/PanoTerm` and the screenshot to `Pictures/PanoTerm`, and names them in the issue's attachment field. The user just picks the two files there.
+- **Screenshot**: opened from ⋮ in the terminal, the report captures the screen as it was. Nothing on it is hidden, so the preview lets the user leave it out.
 
 ---
 
