@@ -117,6 +117,7 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
 
             // Without this the whole app is killed along with the renderer.
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                dev.panoterm.diag.DiagLog.w("web", "renderer process gone (${if (detail.didCrash()) "crashed" else "killed by system"}, priority ${detail.rendererPriorityAtExit()})")
                 main.post { cb.onRendererGone() }
                 return true
             }
@@ -288,6 +289,17 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
 
         @JavascriptInterface
         fun onResize(cols: Int, rows: Int) = main.post { cb.onResize(cols, rows) }
+
+        /** Renderer choices, fallbacks and script errors from term.js (no terminal content). */
+        @JavascriptInterface
+        fun diag(level: String, msg: String) {
+            val m = msg.take(500)
+            when (level) {
+                "w" -> dev.panoterm.diag.DiagLog.w("web", m)
+                "d" -> dev.panoterm.diag.DiagLog.d("web") { m }
+                else -> dev.panoterm.diag.DiagLog.i("web", m)
+            }
+        }
 
         @JavascriptInterface
         fun onTermData(data: String) = cb.onTermData(data.toByteArray(Charsets.UTF_8))

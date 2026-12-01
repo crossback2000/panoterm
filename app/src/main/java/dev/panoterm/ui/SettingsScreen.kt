@@ -39,6 +39,7 @@ fun SettingsScreen(
     onLicenses: () -> Unit,
     onKeyBar: () -> Unit,
     onSnippets: () -> Unit,
+    onBugReport: () -> Unit,
     onBack: () -> Unit,
 ) {
     val v by app.settings.values.collectAsState()
@@ -187,6 +188,8 @@ fun SettingsScreen(
             }) { Text(stringResource(R.string.settings_check_now)) }
 
             Section(stringResource(R.string.settings_about))
+            TextButton(onClick = onBugReport) { Text(stringResource(R.string.bug_report_menu) + " →") }
+            Text(stringResource(R.string.bug_settings_sub), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp))
             TextButton(onClick = onLicenses) { Text(stringResource(R.string.settings_licenses)) }
         }
     }

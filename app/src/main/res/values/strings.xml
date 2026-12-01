@@ -398,4 +398,31 @@
     <string name="composer_clear">Clear</string>
     <string name="composer_history">Recent</string>
     <string name="composer_history_hide">Hide recent</string>
+    <string name="bug_title">Report a bug</string>
+    <string name="bug_report_menu">Report a bug</string>
+    <string name="bug_settings_sub">Opens a GitHub issue with the app\'s recent log filled in. You see everything before it is sent.</string>
+    <string name="bug_intro">The report below goes into a new GitHub issue (you need a GitHub account). Server addresses, host and user names, IP addresses and keys are hidden, and terminal contents are never recorded. Check it before you send.</string>
+    <string name="bug_verbose">Detailed logging</string>
+    <string name="bug_verbose_sub">For a problem you can make happen again: turn this on, repeat the problem, then send the report. Switches itself off after 24 hours.</string>
+    <string name="bug_verbose_on">On · switches off at %1$s</string>
+    <string name="bug_include_logs">Include the log</string>
+    <string name="bug_include_crash">Include the last crash</string>
+    <string name="bug_open_issue">Open GitHub issue</string>
+    <string name="bug_save_file">Save as file</string>
+    <string name="bug_screenshot_hint">A screenshot or screen recording helps with display problems: add it to the issue in GitHub.</string>
+    <string name="bug_preview">What will be sent</string>
+    <plurals name="bug_preview_tail">
+        <item quantity="one">The last %1$d of %2$d log line (the saved file has all of them)</item>
+        <item quantity="other">The last %1$d of %2$d log lines (the saved file has all of them)</item>
+    </plurals>
+    <string name="bug_truncated">The log is too long for the link, so only its newest lines are in the issue. Use \'Save as file\' and attach it to the issue for the rest.</string>
+    <string name="bug_saved">Report saved</string>
+    <string name="bug_save_failed">Could not save the report</string>
+    <string name="bug_clear">Clear the log</string>
+    <string name="bug_cleared">Log cleared</string>
+    <string name="no_browser">No app can open the link</string>
+    <string name="crash_title">PanoTerm closed unexpectedly</string>
+    <string name="crash_body">It stopped unexpectedly last time. A bug report (you see it before it is sent) helps a lot in fixing it.</string>
+    <string name="crash_report">Report</string>
+    <string name="crash_dismiss">Not now</string>
 </resources>
