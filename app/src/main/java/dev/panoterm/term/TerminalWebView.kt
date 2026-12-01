@@ -51,9 +51,11 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
         fun onSelectStart()
         /**
          * Selection changed. [dragging]: the finger is still extending it. [rect]: the selected
-         * area in view pixels (visible part), for placing the copy/paste toolbar.
+         * area in view pixels (visible part), for placing the copy/paste toolbar. [kind]: "input"
+         * (Claude Code's input box), "block" (a Claude message) or "". [next]: the larger
+         * selection the toolbar can offer ("line", "block", "all") or "".
          */
-        fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?)
+        fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String)
         /** Long-press on blank space at ([x], [y]) view pixels: offer paste. */
         fun onPasteMenu(x: Int, y: Int)
         /** The WebView's renderer process died; this view is unusable and must be replaced. */
@@ -206,6 +208,7 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
 
     fun selectionText(cb: (String) -> Unit) = evaluateJavascript("getSelectionText()") { cb(jsString(it)) }
     fun selectAllText() = js("selectAllText()")
+    fun expandSelection() = js("expandSelection()")
     fun clearSelectionText() = js("clearSelectionText()")
 
     /** Current input line up to the cursor (for autocomplete). */
@@ -330,10 +333,10 @@ class TerminalWebView(ctx: Context) : WebView(ctx) {
         fun onSelectStart() = main.post { cb.onSelectStart() }
 
         @JavascriptInterface
-        fun onSelection(active: Boolean, dragging: Boolean, l: Float, t: Float, r: Float, b: Float) {
+        fun onSelection(active: Boolean, dragging: Boolean, l: Float, t: Float, r: Float, b: Float, kind: String, next: String) {
             val d = resources.displayMetrics.density
             val rect = if (active) android.graphics.Rect((l * d).toInt(), (t * d).toInt(), (r * d).toInt(), (b * d).toInt()) else null
-            main.post { cb.onSelection(active, dragging, rect) }
+            main.post { cb.onSelection(active, dragging, rect, kind, next) }
         }
 
         @JavascriptInterface
