@@ -1,6 +1,9 @@
 package dev.panoterm.ui
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -153,13 +156,7 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
                     val title = if (includeCrash) r.crash?.let { crashTitle(it) } else null
                     val link = BugReport.issueUrl(r, title, hint)
                     sending = false
-                    // In a browser: the GitHub app takes github.com links and drops the filled-in fields.
-                    val view = Intent(Intent.ACTION_VIEW, link.url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
-                    runCatching {
-                        ctx.startActivity(Intent(view).apply {
-                            selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
-                        })
-                    }.recoverCatching { ctx.startActivity(view) }
+                    runCatching { openInBrowser(ctx, link.url) }
                         .onSuccess {
                             if (includeCrash) DiagLog.clearCrash()
                             val msg = when {
@@ -230,4 +227,32 @@ fun CrashDialog(onReport: () -> Unit, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onReport) { Text(stringResource(R.string.crash_report)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.crash_dismiss)) } },
     )
+}
+
+private const val GITHUB_APP = "com.github.android"
+
+/**
+ * Opens [url] in a web browser, never the GitHub app (it takes github.com links and drops the
+ * filled-in fields). The browser is the one a plain web link opens in; with no default set, a
+ * chooser of browsers only. (A MAIN + APP_BROWSER selector showed every app on Samsung.)
+ */
+private fun openInBrowser(ctx: Context, url: String) {
+    val pm = ctx.packageManager
+    val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    val probe = Intent(Intent.ACTION_VIEW, "https://example.com/".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    val browsers = pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+        .map { it.activityInfo.packageName }.distinct().filter { it != GITHUB_APP }
+    // No default: this resolves to the system chooser ("android"), which isn't in [browsers].
+    val default = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    val pkg = default?.takeIf { it in browsers } ?: browsers.singleOrNull()
+    when {
+        pkg != null -> ctx.startActivity(Intent(view).setPackage(pkg))
+        browsers.isNotEmpty() -> {
+            val github = pm.queryIntentActivities(view, PackageManager.MATCH_ALL)
+                .filter { it.activityInfo.packageName == GITHUB_APP }
+                .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+            ctx.startActivity(Intent.createChooser(view, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, github.toTypedArray()))
+        }
+        else -> ctx.startActivity(view)
+    }
 }

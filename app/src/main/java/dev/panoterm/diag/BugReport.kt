@@ -98,30 +98,44 @@ object BugReport {
     data class IssueLink(val url: String, val complete: Boolean)
 
     /**
-     * New-issue link with the form's fields filled in. GitHub answers a long link with a 500
-     * ("Whoops, something went wrong!"): about 7,000 chars without cookies, less when signed in,
-     * and when signed out its login redirect drops a `return_to` longer than about 4,600. So the
-     * log field gets only the newest lines that fit in [maxLength]; the full report goes as a file.
+     * New-issue link with the form's fields filled in. GitHub answers with a 500 ("Looks like
+     * something went wrong!") when the link and the request's cookies together pass about 6,900
+     * chars (measured 2026-12-01), and a signed-in browser carries several KB of github.com
+     * cookies: a 4,000-char link failed there. So the log field gets only the newest lines that
+     * fit in [maxLength]; the full report goes as a file.
      */
     fun issueUrl(report: Report, title: String?, attachments: String? = null, maxLength: Int = MAX_URL): IssueLink {
         val base = "https://github.com/${UpdateChecker.REPO}/issues/new?template=$ISSUE_TEMPLATE" +
             (if (title != null) "&title=" + enc(title) else "") +
             "&environment=" + enc(report.environment + "\n\n" + report.state) +
             (if (attachments != null) "&attachments=" + enc(attachments) else "")
-        val crashPart = report.crash?.let { crashSummary(it) }.orEmpty()
-        val room = maxLength - base.length - "&logs=".length - enc(crashPart).length
-        val tail = fitTail(report.logs, room)
+        val room = maxLength - base.length - "&logs=".length
+        // The crash's first lines come first (the exception), then the newest log lines.
+        val crashPart = report.crash?.let { crashSummary(it, room) }.orEmpty()
+        val tail = fitTail(report.logs, room - enc(crashPart).length)
         val logs = (crashPart + tail).trim()
-        val complete = tail.length >= report.logs.length && (report.crash == null || report.crash.lines().size <= CRASH_LINES)
+        val complete = tail.length >= report.logs.length &&
+            (report.crash == null || crashPart == crashSummary(report.crash, Int.MAX_VALUE) && report.crash.lines().size <= CRASH_LINES)
         return IssueLink(if (logs.isEmpty()) base else "$base&logs=${enc(logs)}", complete)
     }
 
     private const val CRASH_LINES = 14
-    const val MAX_URL = 4000
+    const val MAX_URL = 2000
 
-    /** First lines of a stack trace: the exception and where it was thrown. */
-    internal fun crashSummary(crash: String): String =
-        "--- crash ---\n" + crash.lines().take(CRASH_LINES).joinToString("\n") + "\n--- log ---\n"
+    /** First lines of a stack trace (the exception and where it was thrown), as many as fit in [room]. */
+    internal fun crashSummary(crash: String, room: Int): String {
+        val head = "--- crash ---\n"
+        val foot = "\n--- log ---\n"
+        val out = mutableListOf<String>()
+        var used = enc(head + foot).length
+        for (line in crash.lines().take(CRASH_LINES)) {
+            val cost = enc(line + "\n").length
+            if (used + cost > room) break
+            out += line
+            used += cost
+        }
+        return if (out.isEmpty()) "" else head + out.joinToString("\n") + foot
+    }
 
     /** The longest tail of [text] (whole lines) whose URL-encoded form fits in [room] chars. */
     internal fun fitTail(text: String, room: Int): String {

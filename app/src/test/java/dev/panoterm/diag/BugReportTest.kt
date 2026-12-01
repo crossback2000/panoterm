@@ -50,6 +50,18 @@ class BugReportTest {
         assertTrue(link.url.length <= 7000)
     }
 
+    @Test fun longCrashAndLogStayWithinDefaultLimit() {
+        // A signed-in browser's github.com cookies plus a 4,000-char link got a 500.
+        val crash = (1..40).joinToString("\n") { "\tat dev.panoterm.some.LongClassName.method$it(LongClassName.kt:$it) 한글" }
+        val logs = (1..2000).joinToString("\n") { "line $it 한글" }
+        val hint = "휴대폰에 저장해 뒀어요. 첨부해 주세요:\n- 전체 보고서: 다운로드/PanoTerm/panoterm-report-1.txt"
+        val link = BugReport.issueUrl(report(logs, crash), "Crash: X", hint)
+        assertTrue(link.url.length <= BugReport.MAX_URL)
+        assertTrue(BugReport.MAX_URL <= 2000)
+        assertFalse(link.complete)
+        assertTrue(param(link.url, "logs")!!.startsWith("--- crash ---\n\tat dev.panoterm"))
+    }
+
     @Test fun noLogsNoParam() {
         val link = BugReport.issueUrl(report(""), null)
         assertEquals(null, param(link.url, "logs"))
