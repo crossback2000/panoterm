@@ -194,6 +194,9 @@
     <string name="width_fit">화면 맞춤</string>
     <string name="width_wide">넓게: %1$d열 (좌우로 밀어서 보기)</string>
     <string name="upload_done">업로드 완료: 경로를 입력했습니다</string>
+    <plurals name="upload_done_many">
+        <item quantity="other">%d개 업로드 완료: 경로를 입력했습니다</item>
+    </plurals>
     <string name="upload_failed">업로드 실패: %1$s</string>
     <string name="top_attach">파일 첨부</string>
     <string name="file_unwritable">고른 위치에 쓸 수 없습니다</string>

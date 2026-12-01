@@ -196,6 +196,10 @@
     <!-- Always 120, 160 or 200 columns, never 1. -->
     <string name="width_wide" tools:ignore="PluralsCandidate">Wide: %1$d columns (swipe sideways)</string>
     <string name="upload_done">Uploaded: path typed in</string>
+    <plurals name="upload_done_many">
+        <item quantity="one">Uploaded %d file: paths typed in</item>
+        <item quantity="other">Uploaded %d files: paths typed in</item>
+    </plurals>
     <string name="upload_failed">Upload failed: %1$s</string>
     <string name="top_attach">Attach file</string>
     <string name="file_unwritable">Can\'t write to the chosen place</string>
