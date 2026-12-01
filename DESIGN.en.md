@@ -17,7 +17,6 @@ This document describes PanoTerm's structure, its main design decisions and the 
 
 ### Out of scope
 
-- Password-based SSH authentication
 - Cloud sync and team-wide host sharing
 - Mosh (covered by tmux and automatic reconnects)
 
@@ -127,9 +126,10 @@ The core idea is to **decouple** the PTY column count from the on-screen font si
 |---|---|
 | Hosts, settings, commands | JSON in app-private storage |
 | Ed25519 private keys | encrypted with an Android Keystore AES-GCM key (`SecretBox`) |
+| Host passwords | `host_secrets/<host id>.pw`, encrypted with `SecretBox`; never in `hosts.json`. Deleted when the host switches to key login or is deleted |
 | Hardware keys | non-exportable EC P-256 in StrongBox (or the TEE); optional biometric check on every use |
 | known_hosts | app-private storage; a changed key triggers a warning and requires explicit replacement |
-| Backup files | `PANOBAK2` format: PBKDF2-HMAC-SHA256 (600,000 iterations) → AES-256-GCM with the magic as AAD; hardware keys excluded |
+| Backup files | `PANOBAK2` format: PBKDF2-HMAC-SHA256 (600,000 iterations) → AES-256-GCM with the magic as AAD; saved host passwords included, hardware keys excluded |
 
 **Update verification**: an APK from GitHub releases is installed through `PackageInstaller` only after checking (1) a size limit, (2) its SHA-256, (3) the package name and (4) that its signing certificate matches the installed app.
 

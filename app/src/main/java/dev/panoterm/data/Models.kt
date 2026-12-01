@@ -13,6 +13,8 @@ data class Host(
     val port: Int = 22,
     val user: String = "",
     val keyId: String? = null,
+    /** Log in with the saved password ([HostRepository.password]) instead of [keyId]. */
+    val usePassword: Boolean = false,
     val useTailnet: Boolean = true,
     val tmux: Boolean = true,
     val tmuxSession: String = "main",
@@ -23,6 +25,9 @@ data class Host(
 ) {
     val title: String get() = name.ifBlank { address }
 
+    /** Has a usable login method (the key or password must still exist; callers check that). */
+    val hasAuth: Boolean get() = usePassword || keyId != null
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
@@ -30,6 +35,7 @@ data class Host(
         .put("port", port)
         .put("user", user)
         .put("keyId", keyId ?: "")
+        .put("usePassword", usePassword)
         .put("useTailnet", useTailnet)
         .put("tmux", tmux)
         .put("tmuxSession", tmuxSession)
@@ -47,6 +53,7 @@ data class Host(
             port = o.optInt("port", 22),
             user = o.optString("user"),
             keyId = o.optString("keyId").ifBlank { null },
+            usePassword = o.optBoolean("usePassword", false),
             useTailnet = o.optBoolean("useTailnet", true),
             tmux = o.optBoolean("tmux", true),
             tmuxSession = o.optString("tmuxSession", "main"),

@@ -124,7 +124,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         // Such a key asks for its own check while connecting; don't ask twice.
-        if (h.keyId?.let { App.instance.keys.get(it) }?.userAuth == true) {
+        if (!h.usePassword && h.keyId?.let { App.instance.keys.get(it) }?.userAuth == true) {
             navRequest.value = Screen.Terminal(App.instance.sessions.open(h).id)
             return
         }
@@ -200,7 +200,7 @@ class MainActivity : FragmentActivity() {
         }
         i?.getStringExtra(Notifier.EXTRA_HOST)?.let { id ->
             val h = app.hosts.get(id) ?: return@let
-            if (h.keyId != null) connectHost(h)
+            if (h.hasAuth) connectHost(h)
             else navRequest.value = Screen.EditHost(h.id)
         }
     }
