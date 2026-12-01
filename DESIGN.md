@@ -40,7 +40,8 @@ Galaxy S25 Ultra + Logitech K380 블루투스 키보드를 기준으로 맞췄�
 │  Go 코어 (core.aar)                                              │
 │   node.go     tsnet: Tailscale userspace 노드                     │
 │   ssh.go      SSH 세션, PTY, keepalive                            │
-│   extras.go   SFTP 업로드, 포트 포워딩(유휴 시 자동 종료)             │
+│   extras.go   업로드 정리, 포트 포워딩(유휴 시 자동 종료)             │
+│   transfer.go 스트리밍 업로드·다운로드(SFTP, 여러 요청 동시 전송) │
 │   files.go    파일 목록·읽기·원자적 저장                            │
 │   keys.go · hwkey.go  키 생성·가져오기, 하드웨어 키 서명 위임         │
 └─────────────────────────────────────────────────────────────────┘

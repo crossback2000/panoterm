@@ -18,6 +18,7 @@ import dev.panoterm.data.Host
 import dev.panoterm.data.KnownHosts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -46,6 +47,9 @@ object Prompts {
 }
 
 /** Fixed-size ring buffer: output that arrives before the session's terminal exists. */
+/** What another app shared to PanoTerm ("Share" menu): files to upload, or text to paste. */
+class Incoming(val uris: List<android.net.Uri>, val text: String?)
+
 class ByteRing(private val cap: Int) {
     private val data = ByteArray(cap)
     private var start = 0
@@ -545,12 +549,115 @@ class TermSession(
         return runCatching { s.exec(command, timeoutMs.toLong()) }.getOrNull()
     }
 
-    /** Uploads [data] via SFTP to ~/.cache/panoterm/ and returns the remote path through [done]. */
-    fun upload(name: String, data: ByteArray, done: (Result<String>) -> Unit) {
+    // ---- file transfers (attach to prompt, save to phone) ----
+
+    /** A file going to or coming from the server; [total] < 0 = size unknown. */
+    data class Transfer(val id: Long, val name: String, val upload: Boolean, val done: Long, val total: Long)
+
+    /** Thrown inside a transfer the user cancelled. */
+    class TransferCancelled : java.io.IOException("cancelled")
+
+    private val _transfers = MutableStateFlow<List<Transfer>>(emptyList())
+    val transfers: StateFlow<List<Transfer>> = _transfers
+    private val cancelledTransfers = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val transferIds = java.util.concurrent.atomic.AtomicLong()
+
+    fun cancelTransfer(id: Long) { cancelledTransfers.add(id) }
+
+    /** Files or text shared to PanoTerm for this session; the terminal screen sends them once connected. */
+    val incoming = MutableStateFlow<Incoming?>(null)
+
+    /** Progress of one transfer, published at most every 200 ms. Used from the transfer thread only. */
+    private inner class Tracker(name: String, upload: Boolean, var total: Long) {
+        val id = transferIds.incrementAndGet()
+        private var done = 0L
+        private var published = 0L
+        val cancelled get() = id in cancelledTransfers
+
+        init { _transfers.update { it + Transfer(id, name, upload, 0, total) } }
+
+        fun check() { if (cancelled) throw TransferCancelled() }
+
+        fun add(n: Int) {
+            done += n
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - published >= 200) { published = now; publish() }
+        }
+
+        fun publish() {
+            _transfers.update { l -> l.map { if (it.id == id) it.copy(done = done, total = total) else it } }
+        }
+
+        fun finish() {
+            _transfers.update { l -> l.filterNot { it.id == id } }
+            cancelledTransfers.remove(id)
+        }
+
+        /** The user's cancel wins over whatever error the cancel caused in the Go core. */
+        fun <T> result(r: Result<T>): Result<T> = if (r.isFailure && cancelled) Result.failure(TransferCancelled()) else r
+    }
+
+    /**
+     * Streams [open]'s data via SFTP to ~/.cache/panoterm/ and returns the remote path
+     * through [done] (on the main thread). Any size: nothing is held in memory.
+     * [size] is only for the progress bar (< 0 = unknown).
+     */
+    fun upload(name: String, size: Long, open: () -> java.io.InputStream?, done: (Result<String>) -> Unit) {
         val s = go ?: return done(Result.failure(IllegalStateException(str(R.string.err_not_connected))))
+        val t = Tracker(name, upload = true, total = size)
         thread(name = "sftp-upload") {
-            val r = runCatching { s.uploadFile(name, data) }
-            r.exceptionOrNull()?.let { DiagLog.w(log, "upload failed (${data.size} bytes): ${it.message}") }
+            val r = t.result(runCatching {
+                (open() ?: throw java.io.IOException(str(R.string.file_unreadable))).use { inp ->
+                    s.uploadStream(name, object : core.ByteSource {
+                        override fun read(max: Long): ByteArray {
+                            t.check()
+                            val buf = ByteArray(max.toInt().coerceIn(1, 1 shl 20))
+                            var n = 0
+                            while (n == 0) n = inp.read(buf)
+                            if (n < 0) return ByteArray(0)
+                            t.add(n)
+                            return if (n == buf.size) buf else buf.copyOf(n)
+                        }
+                    })
+                }
+            })
+            t.finish()
+            r.exceptionOrNull()?.takeIf { it !is TransferCancelled }?.let { DiagLog.w(log, "upload failed: ${it.message}") }
+            main.post { done(r) }
+        }
+    }
+
+    /**
+     * Streams the server file [path] into [open]'s stream (a document the user picked) and
+     * returns the byte count through [done]. On failure or cancel, [discard] removes the
+     * half-written document.
+     */
+    fun download(
+        path: String,
+        open: () -> java.io.OutputStream?,
+        discard: () -> Unit,
+        done: (Result<Long>) -> Unit,
+    ) {
+        val s = go ?: return done(Result.failure(IllegalStateException(str(R.string.err_not_connected))))
+        val t = Tracker(path.substringAfterLast('/'), upload = false, total = -1)
+        thread(name = "sftp-download") {
+            val r = t.result(runCatching {
+                (open() ?: throw java.io.IOException(str(R.string.file_unwritable))).use { out ->
+                    s.download(path, object : core.ByteSink {
+                        override fun start(size: Long) { t.total = size; t.publish() }
+                        override fun write(p: ByteArray) {
+                            t.check()
+                            out.write(p)
+                            t.add(p.size)
+                        }
+                    })
+                }
+            })
+            t.finish()
+            if (r.isFailure) {
+                runCatching(discard)
+                r.exceptionOrNull()?.takeIf { it !is TransferCancelled }?.let { DiagLog.w(log, "download failed: ${it.message}") }
+            }
             main.post { done(r) }
         }
     }

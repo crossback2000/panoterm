@@ -195,10 +195,19 @@
     <string name="width_fit">Fit to screen</string>
     <!-- Always 120, 160 or 200 columns, never 1. -->
     <string name="width_wide" tools:ignore="PluralsCandidate">Wide: %1$d columns (swipe sideways)</string>
-    <string name="image_unreadable">Can\'t read the image</string>
-    <string name="uploading">Uploading… (%1$d KB)</string>
     <string name="upload_done">Uploaded: path typed in</string>
     <string name="upload_failed">Upload failed: %1$s</string>
+    <string name="top_attach">Attach file</string>
+    <string name="file_unwritable">Can\'t write to the chosen place</string>
+    <string name="transfer_cancelled">Cancelled</string>
+    <string name="download_done">Saved to phone: %1$s</string>
+    <string name="download_failed">Saving failed: %1$s</string>
+    <string name="fb_save_to_phone">📥  Save to phone</string>
+    <string name="fb_save_to_phone_short">Save to phone</string>
+    <string name="fb_cant_open_save">Can\'t open it here (%1$s).\n\nYou can save it to the phone and open it with another app.</string>
+    <string name="share_title">Send to</string>
+    <string name="share_connect">Connect and send</string>
+    <string name="share_no_hosts">No host to send to. Add a host first.</string>
     <string name="copy">Copy</string>
     <string name="sel_type">Type</string>
     <string name="select_all">Select all</string>

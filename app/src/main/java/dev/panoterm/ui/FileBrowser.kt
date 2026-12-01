@@ -209,6 +209,33 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
     var open by remember { mutableStateOf<OpenFile?>(null) }
     var menuFor by remember { mutableStateOf<Entry?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    /** A file that couldn't be opened (binary, too big): path to error message, offered for saving. */
+    var cantOpen by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** Server file waiting for the "Save as" screen to come back. */
+    var saving by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+
+    val saveAs = androidx.activity.compose.rememberLauncherForActivityResult(SaveAsDocument()) { uri ->
+        val path = saving ?: return@rememberLauncherForActivityResult
+        saving = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        val cr = ctx.contentResolver
+        session.download(
+            path,
+            open = { cr.openOutputStream(uri, "wt") },
+            discard = { android.provider.DocumentsContract.deleteDocument(cr, uri) },
+        ) { r ->
+            val msg = r.fold(
+                { res.getString(R.string.download_done, path.substringAfterLast('/')) },
+                { if (it is TermSession.TransferCancelled) res.getString(R.string.transfer_cancelled) else res.getString(R.string.download_failed, it.message ?: it.toString()) },
+            )
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun saveToPhone(path: String) {
+        saving = path
+        saveAs.launch(path.substringAfterLast('/'))
+    }
 
     fun load(path: String) {
         loading = true
@@ -254,7 +281,7 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
             }
             loading = false
             r.onSuccess { open = it }
-                .onFailure { Toast.makeText(ctx, it.message ?: res.getString(R.string.cant_open), Toast.LENGTH_LONG).show() }
+                .onFailure { cantOpen = path to (it.message ?: res.getString(R.string.cant_open)) }
         }
     }
 
@@ -359,6 +386,9 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
                             menuFor = null; onInsertPath(shellPath(p) + " "); onClose()
                         })
                         DropdownMenuItem(text = { Text(stringResource(R.string.fb_copy_path)) }, onClick = { menuFor = null; copyText(ctx, p) })
+                        if (!e.dir) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.fb_save_to_phone)) }, onClick = { menuFor = null; saveToPhone(p) })
+                        }
                     }
                 }
                 HorizontalDivider(color = Color(0xFF22222A))
@@ -367,6 +397,16 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
                 item { Text(stringResource(R.string.fb_empty), color = Dim, modifier = Modifier.padding(16.dp)) }
             }
         }
+    }
+
+    cantOpen?.let { (path, msg) ->
+        AlertDialog(
+            onDismissRequest = { cantOpen = null },
+            title = { Text(path.substringAfterLast('/')) },
+            text = { Text(stringResource(R.string.fb_cant_open_save, msg)) },
+            confirmButton = { TextButton(onClick = { cantOpen = null; saveToPhone(path) }) { Text(stringResource(R.string.fb_save_to_phone_short)) } },
+            dismissButton = { TextButton(onClick = { cantOpen = null }) { Text(stringResource(R.string.close)) } },
+        )
     }
 
     val pe = pathEdit
