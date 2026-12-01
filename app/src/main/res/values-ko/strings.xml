@@ -418,9 +418,6 @@
     <string name="bug_include_screenshot">스크린샷 포함</string>
     <string name="bug_screenshot_warning">이 화면을 열기 직전의 화면이 그대로 들어가요(가려지지 않아요). 보이면 안 되는 내용이 있으면 빼 주세요.</string>
     <string name="bug_attach_note">전체 보고서와 스크린샷은 다운로드/PanoTerm, 사진/PanoTerm 폴더에 저장돼요. GitHub은 링크로 파일을 받을 수 없어서, 이슈의 \'첨부\' 칸에서 두 파일을 골라 주세요. 고르는 화면에서 가장 최근 파일이에요.</string>
-    <string name="bug_attach_hint">휴대폰에 저장해 뒀어요. 첨부해 주세요:</string>
-    <string name="bug_attach_report">전체 보고서: 다운로드/%1$s</string>
-    <string name="bug_attach_screenshot">스크린샷: 사진/%1$s</string>
     <string name="bug_files_saved">첨부할 파일을 저장했어요. 이슈의 \'첨부\' 칸에서 골라 주세요(다운로드·사진의 PanoTerm 폴더).</string>
     <string name="bug_preview">보낼 내용</string>
     <plurals name="bug_preview_tail">

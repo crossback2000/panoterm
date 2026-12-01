@@ -426,9 +426,6 @@
     <string name="bug_include_screenshot">Include the screenshot</string>
     <string name="bug_screenshot_warning">The screen as it was when you opened this, as is: nothing on it is hidden. Leave it out if it shows something private.</string>
     <string name="bug_attach_note">The full report (and the screenshot) are saved to Downloads/PanoTerm and Pictures/PanoTerm. GitHub can\'t take files through a link, so add them in the issue\'s Attachments field: they are the newest files in the picker.</string>
-    <string name="bug_attach_hint">Saved on the phone, please attach:</string>
-    <string name="bug_attach_report">Full report: Downloads/%1$s</string>
-    <string name="bug_attach_screenshot">Screenshot: Pictures/%1$s</string>
     <string name="bug_files_saved">Files to attach are saved. Add them in the issue\'s Attachments field (PanoTerm folders in Downloads and Pictures).</string>
     <string name="bug_preview">What will be sent</string>
     <plurals name="bug_preview_tail">
