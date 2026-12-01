@@ -19,7 +19,7 @@ class BugReportTest {
         assertTrue(link.complete)
         assertEquals("a\nb", param(link.url, "logs"))
         assertTrue(link.url.contains("template=${BugReport.ISSUE_TEMPLATE}"))
-        assertEquals("PanoTerm 1.3.21\n\nSessions: 0", param(link.url, "environment"))
+        assertEquals("PanoTerm 1.3.21", param(link.url, "environment"))
     }
 
     @Test fun longLogKeepsNewestLinesWithinLimit() {
@@ -42,23 +42,19 @@ class BugReportTest {
         assertTrue(got.endsWith("line 2000"))
     }
 
-    @Test fun attachmentHintCountsTowardLimit() {
-        val hint = "Saved on the phone, please attach:\n- Full report: Downloads/PanoTerm/panoterm-report-1.txt"
-        val logs = (1..2000).joinToString("\n") { "line $it" }
-        val link = BugReport.issueUrl(report(logs), null, hint, maxLength = 7000)
-        assertEquals(hint, param(link.url, "attachments"))
-        assertTrue(link.url.length <= 7000)
-    }
-
     @Test fun longCrashAndLogStayWithinDefaultLimit() {
-        // A signed-in browser's github.com cookies plus a 4,000-char link got a 500.
+        // A 2,000-char link got a 500 after sign-in: /login?return_to= encodes it again (2,800
+        // chars) and that address comes back as the Referer, next to the new session's cookies.
         val crash = (1..40).joinToString("\n") { "\tat dev.panoterm.some.LongClassName.method$it(LongClassName.kt:$it) 한글" }
         val logs = (1..2000).joinToString("\n") { "line $it 한글" }
-        val hint = "휴대폰에 저장해 뒀어요. 첨부해 주세요:\n- 전체 보고서: 다운로드/PanoTerm/panoterm-report-1.txt"
-        val link = BugReport.issueUrl(report(logs, crash), "Crash: X", hint)
+        val env = "PanoTerm 1.3.28 (128)\nAndroid 15 (SDK 35)\nDevice: samsung SM-S928N, arm64-v8a\nWebView: 131.0.6778.135\nLocale: ko-KR"
+        val r = BugReport.Report(environment = env, state = "x".repeat(3000), crash = crash, logs = logs)
+        val link = BugReport.issueUrl(r, "Crash: IllegalStateException")
         assertTrue(link.url.length <= BugReport.MAX_URL)
-        assertTrue(BugReport.MAX_URL <= 2000)
+        assertTrue(BugReport.MAX_URL <= 1000)
         assertFalse(link.complete)
+        assertEquals(env, param(link.url, "environment"))
+        assertEquals(null, param(link.url, "attachments"))
         assertTrue(param(link.url, "logs")!!.startsWith("--- crash ---\n\tat dev.panoterm"))
     }
 

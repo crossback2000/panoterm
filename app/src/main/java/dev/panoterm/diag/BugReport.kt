@@ -99,16 +99,18 @@ object BugReport {
 
     /**
      * New-issue link with the form's fields filled in. GitHub answers with a 500 ("Looks like
-     * something went wrong!") when the link and the request's cookies together pass about 6,900
-     * chars (measured 2026-12-01), and a signed-in browser carries several KB of github.com
-     * cookies: a 4,000-char link failed there. So the log field gets only the newest lines that
-     * fit in [maxLength]; the full report goes as a file.
+     * something went wrong!") when one request's link, Referer and cookies together pass about
+     * 6,900 chars (measured 2026-12-01). A signed-in browser carries several KB of github.com
+     * cookies, and a signed-out one goes through /login?return_to=<the link encoded again>
+     * (2,000 chars became 2,800), whose address then rides along as the Referer when GitHub sends
+     * the browser back after sign-in: a 2,000-char link failed there. So the link stays short —
+     * the environment, then as many of the newest log lines as fit in [maxLength] — and the app
+     * state, the whole log and where the saved files are go in the attached report.
      */
-    fun issueUrl(report: Report, title: String?, attachments: String? = null, maxLength: Int = MAX_URL): IssueLink {
+    fun issueUrl(report: Report, title: String?, maxLength: Int = MAX_URL): IssueLink {
         val base = "https://github.com/${UpdateChecker.REPO}/issues/new?template=$ISSUE_TEMPLATE" +
-            (if (title != null) "&title=" + enc(title) else "") +
-            "&environment=" + enc(report.environment + "\n\n" + report.state) +
-            (if (attachments != null) "&attachments=" + enc(attachments) else "")
+            (if (title != null) "&title=" + enc(title.take(80)) else "") +
+            "&environment=" + enc(report.environment)
         val room = maxLength - base.length - "&logs=".length
         // The crash's first lines come first (the exception), then the newest log lines.
         val crashPart = report.crash?.let { crashSummary(it, room) }.orEmpty()
@@ -120,7 +122,7 @@ object BugReport {
     }
 
     private const val CRASH_LINES = 14
-    const val MAX_URL = 2000
+    const val MAX_URL = 1000
 
     /** First lines of a stack trace (the exception and where it was thrown), as many as fit in [room]. */
     internal fun crashSummary(crash: String, room: Int): String {

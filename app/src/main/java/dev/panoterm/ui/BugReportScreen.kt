@@ -148,19 +148,16 @@ fun BugReportScreen(app: App, screenshot: Boolean, onBack: () -> Unit) {
                             ?.let { Attachments.saveToPictures(ctx, shotName, it) } == true
                         a to b
                     }
-                    val files = buildList {
-                        if (reportSaved) add(res.getString(R.string.bug_attach_report, "${Attachments.FOLDER}/$reportName"))
-                        if (shotSaved) add(res.getString(R.string.bug_attach_screenshot, "${Attachments.FOLDER}/$shotName"))
-                    }
-                    val hint = if (files.isEmpty()) null else res.getString(R.string.bug_attach_hint) + "\n" + files.joinToString("\n") { "- $it" }
                     val title = if (includeCrash) r.crash?.let { crashTitle(it) } else null
-                    val link = BugReport.issueUrl(r, title, hint)
+                    // Where the files are is in the toast and the form's Attachments field, not the
+                    // link: the link has to stay short (see BugReport.issueUrl).
+                    val link = BugReport.issueUrl(r, title)
                     sending = false
                     runCatching { openInBrowser(ctx, link.url) }
                         .onSuccess {
                             if (includeCrash) DiagLog.clearCrash()
                             val msg = when {
-                                files.isNotEmpty() -> res.getString(R.string.bug_files_saved)
+                                reportSaved || shotSaved -> res.getString(R.string.bug_files_saved)
                                 !link.complete -> res.getString(R.string.bug_truncated)
                                 else -> null
                             }
