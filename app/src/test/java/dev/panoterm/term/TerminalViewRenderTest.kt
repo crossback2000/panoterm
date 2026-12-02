@@ -169,6 +169,21 @@ class TerminalViewRenderTest {
         assertEquals(listOf(listOf("a", "b"), listOf("1", "2")), tables!![0].rows)
     }
 
+    /** A real Claude Code (2.1.334) permission prompt, captured from tmux with its colors. */
+    @Test
+    fun realClaudeCodeApprovalPromptIsDetected() {
+        val rec = Recorder()
+        val v = newView(1200, 900, rec = rec)
+        val screen = javaClass.classLoader!!.getResource("vt/claude-approval.ans")!!.readText()
+        v.write(screen.trimEnd('\n').replace("\n", "\r\n").toByteArray())
+        idle()
+        val p = rec.prompt
+        assertEquals("Do you want to create hello.txt?", p?.question)
+        assertEquals(listOf("1", "2", "3"), p!!.options.map { it.first })
+        assertEquals("Yes", p.options[0].second)
+        assertEquals("No", p.options[2].second)
+    }
+
     @Test
     fun realClaudeCodeSessionRenders() {
         val dir = File(javaClass.classLoader!!.getResource("vt/rec")!!.toURI())

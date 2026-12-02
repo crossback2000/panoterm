@@ -47,13 +47,11 @@ object BugReport {
     }
 
     private fun environment(ctx: Context): String {
-        val webView = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }.getOrNull() ?: "?"
         val locale = ctx.resources.configuration.locales[0]?.toLanguageTag() ?: "?"
         return """
             PanoTerm ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})${if (BuildConfig.DEBUG) " debug" else ""}
             Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
             Device: ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}
-            WebView: $webView
             Locale: $locale
         """.trimIndent()
     }

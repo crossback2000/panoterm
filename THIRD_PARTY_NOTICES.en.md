@@ -6,7 +6,7 @@ PanoTerm itself is licensed under the [MIT License](LICENSE). Below are the thir
 
 Full license texts are in [`app/src/main/assets/licenses/`](app/src/main/assets/licenses/). They are **shipped inside the APK** and viewable in the app under **Settings → Open source licenses** (`ui/LicensesScreen.kt`).
 
-> All components use permissive licenses (MIT / BSD / Apache-2.0 / OFL). There are no licenses with source-disclosure obligations such as the GPL (`scripts/gen-go-licenses.ps1` checks this on every build).
+> All components use permissive licenses (MIT / BSD / Apache-2.0 / OFL). There are no licenses with source-disclosure obligations such as the GPL (`scripts/gen-go-licenses.ps1` checks Go dependencies every time it regenerates the list).
 
 ## 1. Bundled in the app
 
@@ -31,7 +31,7 @@ Main components:
 | Go standard library and runtime | BSD-3-Clause | © 2009 The Go Authors | `go.LICENSE.txt` |
 | `golang.org/x/crypto` (SSH) | BSD-3-Clause | © The Go Authors | `golang.org-x-crypto.LICENSE.txt` |
 | `golang.org/x/mobile` (gomobile bindings) | BSD-3-Clause | © The Go Authors | `golang.org-x-mobile.LICENSE.txt` |
-| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (file browser, uploads) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
+| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (file browser, uploads and downloads) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
 
 **Full list (36 modules including indirect dependencies)**: [`go-modules.csv`](app/src/main/assets/licenses/go-modules.csv); full texts in [`licenses/go/`](app/src/main/assets/licenses/go/).
 Summary: BSD-3-Clause 20 · MIT 8 · Apache-2.0 6 · BSD-2-Clause 2 — generated with [`go-licenses`](https://github.com/google/go-licenses); nothing restricted, forbidden or unknown.
@@ -47,7 +47,14 @@ All under the **Apache License 2.0** (`Apache-2.0.txt`):
 | Kotlin standard library | © JetBrains s.r.o. and Kotlin Programming Language contributors |
 | kotlinx.coroutines | © JetBrains s.r.o. and contributors |
 
-Test-only (not in the APK): JUnit 4 (EPL-1.0).
+### 3.1 Development and test only (not in the APK)
+
+| Component | License | Purpose |
+|---|---|---|
+| JUnit 4 | EPL-1.0 | Unit tests |
+| Robolectric | MIT | `TerminalView` rendering tests |
+| JSON-java (`org.json`) | Public Domain | Reading test reference data |
+| xterm.js 6.0.0 (npm, `tools/vt-reference`) | MIT | Generating differential test reference data |
 
 ## 4. Trademarks
 

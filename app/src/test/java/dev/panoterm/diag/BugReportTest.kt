@@ -47,7 +47,7 @@ class BugReportTest {
         // chars) and that address comes back as the Referer, next to the new session's cookies.
         val crash = (1..40).joinToString("\n") { "\tat dev.panoterm.some.LongClassName.method$it(LongClassName.kt:$it) 한글" }
         val logs = (1..2000).joinToString("\n") { "line $it 한글" }
-        val env = "PanoTerm 1.3.28 (128)\nAndroid 15 (SDK 35)\nDevice: samsung SM-S928N, arm64-v8a\nWebView: 131.0.6778.135\nLocale: ko-KR"
+        val env = "PanoTerm 1.3.28 (128)\nAndroid 15 (SDK 35)\nDevice: samsung SM-S928N, arm64-v8a\nLocale: ko-KR"
         val r = BugReport.Report(environment = env, state = "x".repeat(3000), crash = crash, logs = logs)
         val link = BugReport.issueUrl(r, "Crash: IllegalStateException")
         assertTrue(link.url.length <= BugReport.MAX_URL)

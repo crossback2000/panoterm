@@ -6,7 +6,7 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 
 라이선스 전문은 [`app/src/main/assets/licenses/`](app/src/main/assets/licenses/)에 있으며 **APK에 그대로 포함**되어 앱의 **설정 → 오픈소스 라이선스** 화면(`ui/LicensesScreen.kt`)에서 볼 수 있습니다.
 
-> 사용 중인 모든 구성요소는 허용형 라이선스(MIT / BSD / Apache-2.0 / OFL)입니다. GPL 등 소스 공개 의무 라이선스는 없습니다 (`scripts/gen-go-licenses.ps1`이 빌드 때마다 검사).
+> 사용 중인 모든 구성요소는 허용형 라이선스(MIT / BSD / Apache-2.0 / OFL)입니다. GPL 등 소스 공개 의무 라이선스는 없습니다 (Go 의존성은 `scripts/gen-go-licenses.ps1`이 목록을 만들 때마다 검사).
 
 ## 1. 앱에 직접 포함된 것
 
@@ -31,7 +31,7 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | Go 표준 라이브러리·런타임 | BSD-3-Clause | © 2009 The Go Authors | `go.LICENSE.txt` |
 | `golang.org/x/crypto` (SSH) | BSD-3-Clause | © The Go Authors | `golang.org-x-crypto.LICENSE.txt` |
 | `golang.org/x/mobile` (gomobile 바인딩) | BSD-3-Clause | © The Go Authors | `golang.org-x-mobile.LICENSE.txt` |
-| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (이미지 업로드) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
+| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (파일 탐색기, 업로드·다운로드) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
 
 **전체 목록 (간접 의존성 포함 36개)**: [`go-modules.csv`](app/src/main/assets/licenses/go-modules.csv), 전문은 [`licenses/go/`](app/src/main/assets/licenses/go/).
 요약: BSD-3-Clause 20 · MIT 8 · Apache-2.0 6 · BSD-2-Clause 2 — [`go-licenses`](https://github.com/google/go-licenses)로 생성, restricted/forbidden/unknown 없음.
@@ -47,7 +47,14 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | Kotlin 표준 라이브러리 | © JetBrains s.r.o. and Kotlin Programming Language contributors |
 | kotlinx.coroutines | © JetBrains s.r.o. and contributors |
 
-테스트 전용(APK 미포함): JUnit 4 (EPL-1.0).
+### 3.1 개발·테스트 전용 (APK 미포함)
+
+| 구성요소 | 라이선스 | 용도 |
+|---|---|---|
+| JUnit 4 | EPL-1.0 | 단위 테스트 |
+| Robolectric | MIT | `TerminalView` 렌더링 테스트 |
+| JSON-java (`org.json`) | Public Domain | 테스트 기준값 읽기 |
+| xterm.js 6.0.0 (npm, `tools/vt-reference`) | MIT | 차등 테스트 기준값 생성 |
 
 ## 4. 상표
 
