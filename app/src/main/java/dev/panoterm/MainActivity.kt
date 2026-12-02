@@ -261,7 +261,7 @@ class MainActivity : FragmentActivity() {
      *
      * RestrictedApi is a false positive: dispatchKeyEvent is public Activity API; lint trips on
      * androidx.core's ComponentActivity override being marked @RestrictTo. The alternatives
-     * (onKeyDown, Compose onPreviewKeyEvent) run after the focused WebView/Compose node has
+     * (onKeyDown, Compose onPreviewKeyEvent) run after the focused terminal view/Compose node has
      * already taken Tab/arrows, so they can't replace this.
      */
     @SuppressLint("RestrictedApi")

@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
 data class Suggestion(val label: String, val insert: String, val hint: String = "")
 
 /**
- * What the terminal shows around the cursor (TerminalWebView.inputContext).
+ * What the terminal shows around the cursor (TerminalView.inputContext).
  * [claude]: the line sits in Claude Code's input box. [menu]: commands Claude's own "/" menu
  * shows (command to description). Cursor rows in view pixels, -1 when off screen.
  */
