@@ -1,0 +1,37 @@
+{
+ "cols": 80,
+ "rows": 30,
+ "scrollback": 10000,
+ "steps": [
+  {
+   "file": "rec/claude.bin",
+   "start": 0,
+   "end": 5893
+  },
+  {
+   "resize": [
+    60,
+    24
+   ]
+  },
+  {
+   "file": "rec/claude.bin",
+   "start": 5893,
+   "end": 8315
+  },
+  {
+   "resize": [
+    80,
+    30
+   ]
+  },
+  {
+   "file": "rec/claude.bin",
+   "start": 8315,
+   "end": 12145
+  },
+  {
+   "check": true
+  }
+ ]
+}

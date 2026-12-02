@@ -123,17 +123,17 @@ fun TerminalScreen(
 
     // The terminal belongs to the session and outlives this screen (see SessionTerminal).
     val terminal = remember(session.id) { app.sessions.terminal(session) }
-    val webView by terminal.view.collectAsState()
+    val termView = terminal.view
     val toolbar = remember { TermToolbar() }
     val input = remember(session.id) { TerminalInputView(ctx) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val completer = remember(session.id) {
-        dev.panoterm.term.Completer(session) { cb -> terminal.view.value.inputContext(cb) }.apply {
+        dev.panoterm.term.Completer(session) { cb -> terminal.view.inputContext(cb) }.apply {
             enabled = { app.settings.current.autocomplete }
         }
     }
     val suggestions by completer.suggestions.collectAsState()
-    val search = remember(session.id) { ScrollbackSearch(session) { terminal.view.value } }
+    val search = remember(session.id) { ScrollbackSearch(session) { terminal.view } }
 
     fun closeSearch() {
         search.close()
@@ -147,14 +147,14 @@ fun TerminalScreen(
 
     fun changeFont(delta: Int) {
         fontSize = (fontSize + delta).coerceIn(8, 32)
-        webView.setFontSize(fontSize)
+        termView.setFontSize(fontSize)
         persist { it.copy(fontSize = fontSize) }
     }
 
     fun cycleWidth() {
         val i = WIDTHS.indexOf(fixedCols).let { if (it < 0) 0 else it }
         fixedCols = WIDTHS[(i + 1) % WIDTHS.size]
-        webView.setFixedCols(fixedCols)
+        termView.setFixedCols(fixedCols)
         persist { it.copy(fixedCols = fixedCols) }
         Toast.makeText(ctx, if (fixedCols == 0) res.getString(R.string.width_fit) else res.getString(R.string.width_wide, fixedCols), Toast.LENGTH_SHORT).show()
     }
@@ -166,7 +166,7 @@ fun TerminalScreen(
     }
 
     fun copySelection() {
-        webView.selectionText { t ->
+        termView.selectionText { t ->
             if (t.isNotBlank()) {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", t.trimEnd()))
                 Toast.makeText(ctx, res.getString(R.string.copied), Toast.LENGTH_SHORT).show()
@@ -176,9 +176,9 @@ fun TerminalScreen(
 
     /** Types the selected text at the prompt (no clipboard involved). */
     fun typeSelection() {
-        webView.selectionText { t ->
+        termView.selectionText { t ->
             if (t.isNotBlank()) { input.settle(); session.paste(t.trimEnd()) }
-            webView.clearSelectionText()
+            termView.clearSelectionText()
         }
     }
 
@@ -188,12 +188,12 @@ fun TerminalScreen(
         return d.hasMimeType("text/*")
     }
 
-    fun openLens() = webView.tables { lensTables = it; overlay = Overlay.LENS }
+    fun openLens() = termView.tables { lensTables = it; overlay = Overlay.LENS }
 
     var topBarEdit by remember { mutableStateOf(false) }
 
     fun openUrl(url: String) {
-        if (!dev.panoterm.term.TerminalWebView.isWebUrl(url)) return
+        if (!dev.panoterm.term.TerminalView.isWebUrl(url)) return
         runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
         }
@@ -304,12 +304,12 @@ fun TerminalScreen(
         input.onBytes = { b ->
             session.send(b)
             completer.onUserInput(b)
-            if (fixedCols > 0) main.post { webView.followCursor() }
+            if (fixedCols > 0) main.post { termView.followCursor() }
         }
         input.appCursor = { session.appCursor }
         input.onShortcut = ::shortcut
         // Drawn at the cursor by the page itself: no bar, nothing moves while typing Korean.
-        input.onComposing = { terminal.view.value.setComposition(it) }
+        input.onComposing = { terminal.view.setComposition(it) }
         input.onPaste = { session.paste(it) }
         input.onPasteRequest = { paste() }
         input.onStickyChanged = { c, a -> ctrlOn = c; altOn = a }
@@ -334,9 +334,9 @@ fun TerminalScreen(
                 hasSelection = active
                 if (!active || dragging || rect == null) { toolbar.hide(); return }
                 val items = mutableListOf<Pair<String, () -> Unit>>(
-                    res.getString(R.string.copy) to { copySelection(); terminal.view.value.clearSelectionText() },
+                    res.getString(R.string.copy) to { copySelection(); terminal.view.clearSelectionText() },
                 )
-                if (clipboardHasText()) items += res.getString(R.string.key_paste) to { terminal.view.value.clearSelectionText(); paste() }
+                if (clipboardHasText()) items += res.getString(R.string.key_paste) to { terminal.view.clearSelectionText(); paste() }
                 // Typing back what is already in the input box makes no sense.
                 if (kind != "input") items += res.getString(R.string.sel_type) to { typeSelection() }
                 // The next, larger selection, named after what it selects.
@@ -347,12 +347,12 @@ fun TerminalScreen(
                     "all" -> R.string.select_all
                     else -> null
                 }
-                if (nextLabel != null) items += res.getString(nextLabel) to { terminal.view.value.expandSelection() }
-                toolbar.show(terminal.view.value, rect, items)
+                if (nextLabel != null) items += res.getString(nextLabel) to { terminal.view.expandSelection() }
+                toolbar.show(terminal.view, rect, items)
             }
             override fun onPasteMenu(x: Int, y: Int) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                if (clipboardHasText()) toolbar.show(terminal.view.value, android.graphics.Rect(x, y - 8, x + 1, y + 8), listOf(res.getString(R.string.key_paste) to { paste() }))
+                if (clipboardHasText()) toolbar.show(terminal.view, android.graphics.Rect(x, y - 8, x + 1, y + 8), listOf(res.getString(R.string.key_paste) to { paste() }))
                 else Toast.makeText(ctx, res.getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
             }
             override fun onGesture(name: String) {
@@ -364,9 +364,6 @@ fun TerminalScreen(
                     Toast.makeText(ctx, "Esc", Toast.LENGTH_SHORT).show()
                 }
             }
-            override fun onRendererGone() {
-                Toast.makeText(ctx, res.getString(R.string.term_engine_restarted), Toast.LENGTH_LONG).show()
-            }
         }
         activity.keyTarget = input
         app.visibleSessionId = session.id
@@ -375,11 +372,11 @@ fun TerminalScreen(
         onDispose {
             search.close() // tmux would stay in copy mode and take the next keys as commands
             completer.dispose()
-            terminal.view.value.setComposition("")
+            terminal.view.setComposition("")
             toolbar.hide()
             terminal.ui = null
             // Only take the view off this screen: the terminal lives on with the session.
-            terminal.view.value.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
+            terminal.view.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
             if (activity.keyTarget === input) activity.keyTarget = null
             if (app.visibleSessionId == session.id) app.visibleSessionId = null
         }
@@ -398,6 +395,21 @@ fun TerminalScreen(
                 input.requestFocus()
             }
         }
+    }
+
+    // The terminal counts as focused (solid blinking cursor, focus reports to programs that ask)
+    // while this screen is shown and the app is in front.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, session.id) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> termView.setTermFocused(true)
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> termView.setTermFocused(false)
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
     }
 
     DisposableEffect(settings.keepScreenOn) {
@@ -509,10 +521,10 @@ fun TerminalScreen(
                 AndroidView(
                     factory = { c -> android.widget.FrameLayout(c) },
                     update = { box ->
-                        if (webView.parent !== box) {
-                            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+                        if (termView.parent !== box) {
+                            (termView.parent as? android.view.ViewGroup)?.removeView(termView)
                             box.removeAllViews()
-                            box.addView(webView)
+                            box.addView(termView)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -527,7 +539,7 @@ fun TerminalScreen(
                 // shifts its rows up by this height so the input line stays visible.
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .onSizeChanged { webView.setBottomInset(it.height) },
+                        .onSizeChanged { termView.setBottomInset(it.height) },
                 ) {
                     if (searchOpen) SearchBar(search, onClose = ::closeSearch)
                     val p = prompt
@@ -566,7 +578,7 @@ fun TerminalScreen(
         when (overlay) {
             Overlay.LENS -> TableLens(lensTables, fontSize) { overlay = Overlay.NONE }
             Overlay.READER -> ReaderView(
-                load = { lastOnly, cb -> webView.readerText(lastOnly, cb) },
+                load = { lastOnly, cb -> termView.readerText(lastOnly, cb) },
                 initialFont = fontSize,
             ) { overlay = Overlay.NONE }
             Overlay.NONE -> {}

@@ -12,12 +12,10 @@ Full license texts are in [`app/src/main/assets/licenses/`](app/src/main/assets/
 
 | Component | Version | License | Copyright | Location | License file |
 |---|---|---|---|---|---|
-| [D2Coding](https://github.com/naver/d2codingfont) font (Regular, Bold) | 1.4.0 (2026-10-03) | SIL Open Font License 1.1 | © 2015 NAVER Corporation, Reserved Font Name "D2Coding", "D2Coding-Bold" | `assets/term/fonts/` | `D2Coding.OFL.txt` (+ `fonts/OFL.txt`) |
-| [xterm.js](https://github.com/xtermjs/xterm.js) `@xterm/xterm` | 6.0.0 | MIT | © 2017-2019 The xterm.js authors, © 2014-2016 SourceLair Private Company, © 2012-2013 Christopher Jeffrey | `assets/term/xterm.js`, `xterm.css` | `xterm.LICENSE.txt` |
-| `@xterm/addon-fit` | 0.11.0 | MIT | © 2019 The xterm.js authors | `assets/term/addon-fit.js` | `xterm-addon-fit.LICENSE.txt` |
-| `@xterm/addon-unicode11` | 0.9.0 | MIT | © 2019 The xterm.js authors | `assets/term/addon-unicode11.js` | `xterm-addon-unicode11.LICENSE.txt` |
-| `@xterm/addon-web-links` | 0.12.0 | MIT | © 2017 The xterm.js authors | `assets/term/addon-web-links.js` | `xterm-addon-web-links.LICENSE.txt` |
-| `@xterm/addon-webgl` | 0.19.0 | MIT | © 2018 The xterm.js authors | `assets/term/addon-webgl.js` | `xterm-addon-webgl.LICENSE.txt` |
+| [D2Coding](https://github.com/naver/d2codingfont) font (Regular, Bold) | 1.4.0 (2026-10-03) | SIL Open Font License 1.1 | © 2015 NAVER Corporation, Reserved Font Name "D2Coding", "D2Coding-Bold" | `assets/fonts/` | `D2Coding.OFL.txt` (+ `fonts/OFL.txt`) |
+| [xterm.js](https://github.com/xtermjs/xterm.js) `@xterm/xterm` | 6.0.0 | MIT | © 2017-2019 The xterm.js authors, © 2014-2016 SourceLair Private Company, © 2012-2013 Christopher Jeffrey | `term/vt/` (Kotlin port) | `xterm.LICENSE.txt` |
+| `@xterm/addon-unicode11` | 0.9.0 | MIT | © 2019 The xterm.js authors | `term/vt/UnicodeTables.kt` (generated width table) | `xterm-addon-unicode11.LICENSE.txt` |
+| `@xterm/addon-web-links` | 0.12.0 | MIT | © 2017 The xterm.js authors | `term/TermText.kt` (ported link finder) | `xterm-addon-web-links.LICENSE.txt` |
 
 **D2Coding (OFL) terms in brief**: may be bundled and redistributed with software; the full license must accompany it; **the font may not be sold on its own**; a modified font may not use the name "D2Coding". PanoTerm uses the original files unmodified.
 

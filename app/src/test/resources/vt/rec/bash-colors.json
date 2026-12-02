@@ -1,0 +1,37 @@
+{
+ "cols": 80,
+ "rows": 24,
+ "scrollback": 10000,
+ "steps": [
+  {
+   "file": "rec/bash-colors.bin",
+   "start": 0,
+   "end": 5987
+  },
+  {
+   "resize": [
+    50,
+    20
+   ]
+  },
+  {
+   "file": "rec/bash-colors.bin",
+   "start": 5987,
+   "end": 6276
+  },
+  {
+   "resize": [
+    80,
+    24
+   ]
+  },
+  {
+   "file": "rec/bash-colors.bin",
+   "start": 6276,
+   "end": 6337
+  },
+  {
+   "check": true
+  }
+ ]
+}

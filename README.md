@@ -41,7 +41,7 @@ PanoTerm은 Claude Code 같은 AI 코딩 에이전트를 모바일에서 운영�
 | **읽기 모드** (`📖`) | 에이전트의 마지막 응답을 큰 글자로 보여주고, 표는 행마다 `▸ 항목: 값` 목록으로 풀어 줍니다. |
 | **출력에서 찾기** (`🔍`) | 지나간 출력에서 글자를 찾아 그 위치로 이동합니다(▲ 이전, ▼ 다음). tmux 안에서는 tmux의 기록 전체를 tmux 복사 모드 검색으로 찾습니다. 소문자로만 쓰면 대소문자를 가리지 않습니다. |
 | **D2Coding 글꼴 내장** | 한글이 정확히 영문 두 칸 폭이라 한글이 섞인 표도 열이 어긋나지 않습니다. |
-| **GPU 렌더링** | 기본은 WebGL로 그리고, 지원하지 않는 기기에서는 DOM으로 자동 전환합니다. 픽셀 단위 관성 스크롤을 지원합니다. |
+| **네이티브 렌더링** | 터미널 에뮬레이터를 Kotlin으로 직접 구현해 화면을 Canvas로 그립니다. xterm.js 6.0.0을 그대로 옮겨서 화면 해석이 같고, WebView 없이 가볍게 동작합니다. 픽셀 단위 관성 스크롤을 지원합니다. |
 
 ### AI 에이전트 작업 흐름
 
@@ -81,7 +81,7 @@ PanoTerm은 Claude Code 같은 AI 코딩 에이전트를 모바일에서 운영�
 ┌──────────────────────────────────────────────────────────────┐
 │ Android 앱 (Kotlin, Jetpack Compose)                         │
 │  ├─ UI · 키 입력(ImeMirror) · 알림 · 포그라운드 서비스         │
-│  ├─ 터미널 렌더링: xterm.js (WebView, WebGL/DOM)               │
+│  ├─ 터미널: Kotlin 에뮬레이터(xterm.js 6 포팅) + Canvas 렌더링   │
 │  └─ 키 저장소: Android Keystore (StrongBox / TEE)             │
 │                    ↕ JNI (gomobile bind)                      │
 │ Go 코어 (core.aar)                                            │
@@ -197,7 +197,7 @@ Logitech K380 기준입니다. K380은 Fn+Esc로 Fn 잠금을 걸어 두면 F1�
 
 앱의 **설정 → 버그 보고** 또는 터미널의 **⋮ → 버그 보고**를 누르면, 환경 정보와 최근 동작 기록이 채워진 GitHub 이슈 작성 화면이 열립니다. 보내기 전에 보낼 내용을 모두 볼 수 있고, 이슈는 사용자 본인의 GitHub 계정으로 올라갑니다. 앱이 직접 어딘가로 보내는 것은 없습니다.
 
-- **상세 기록** (기본으로 켜짐): 연결·끊김·재연결, Tailscale 상태와 내부 로그, 네트워크 전환, 화면 그리기 방식 전환, 알림, 업데이트, 오류와 세부 동작. 기기 안에 약 8MB까지 순환 저장합니다.
+- **상세 기록** (기본으로 켜짐): 연결·끊김·재연결, Tailscale 상태와 내부 로그, 네트워크 전환, 터미널 에뮬레이터 오류, 알림, 업데이트, 오류와 세부 동작. 기기 안에 약 8MB까지 순환 저장합니다.
 - 버그 보고 화면에서 상세 기록을 끄면 상태 변화와 오류만 약 1MB까지 남깁니다.
 - **비정상 종료**: 앱이 죽으면 스택 트레이스를 저장해 두었다가 다음 실행 때 보고할지 묻습니다.
 - **가리는 정보**: 서버 주소, 호스트·사용자 이름, tmux 세션 이름, tailnet 이름과 IP 주소, 이메일, URL, Tailscale 키, 개인 키. 터미널 화면 내용과 입력한 명령은 처음부터 기록하지 않습니다.
@@ -248,7 +248,7 @@ UI 문자열은 `app/src/main/res/values/strings.xml`(영어, 기본)과 `values
 
 ### 서드파티 에셋
 
-xterm.js, D2Coding, 라이선스 원문은 저장소에 포함되어 있습니다. 버전을 올릴 때는 `scripts/fetch-assets.ps1`, Go 의존성이 바뀌면 `scripts/gen-go-licenses.ps1`을 실행합니다.
+D2Coding과 라이선스 원문은 저장소에 포함되어 있습니다. 바꿀 때는 `scripts/fetch-assets.ps1`, Go 의존성이 바뀌면 `scripts/gen-go-licenses.ps1`을 실행합니다.
 
 ---
 
@@ -280,16 +280,18 @@ core/                    Go 코어 (gomobile → app/libs/core.aar)
   netenv*.go             Android 네트워크 정보 연동
 app/src/main/
   java/dev/panoterm/     Android 앱 (Kotlin, Compose)
-    term/                터미널 세션, 입력 처리, 자동완성, 출력 감지
+    term/                터미널 세션, 화면(TerminalView), 입력 처리, 자동완성, 출력 감지
+    term/vt/             터미널 에뮬레이터 (xterm.js 6.0.0의 Kotlin 포팅)
     ui/                  화면 (호스트, 터미널, 파일 탐색기, 설정 등)
     data/                설정, 호스트, 키 저장소, 백업
     net/                 Tailscale 상태, 업데이트
     diag/                동작 기록, 비정상 종료 기록, 버그 보고(민감 정보 가리기)
   res/values*/           UI 문자열 (영어 기본, 한국어)
-  assets/term/           xterm.js 화면, 표 인식, D2Coding
+  assets/fonts/          D2Coding
   assets/licenses/       오픈소스 라이선스 원문
 extras/                  서버용 스크립트 (Claude 알림)
 scripts/                 빌드·에셋·라이선스 스크립트
+tools/vt-reference/      에뮬레이터 검증용 xterm.js 기준 도구 (차등 테스트 정답·녹화·퍼징)
 release-notes/           버전별 변경 사항
 ```
 

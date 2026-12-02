@@ -42,8 +42,6 @@ class Settings(ctx: Context) {
         val autocomplete: Boolean = true,
         /** Status tabs under the top bar: which session / tmux window is working or waiting. */
         val agentTabs: Boolean = true,
-        /** Terminal renderer: auto (WebGL on hardware GPU, else DOM) | webgl | dom. */
-        val renderer: String = "auto",
         val updateCheck: Boolean = true,
         /** Download and install new releases automatically (installs only when no session is open). */
         val autoUpdate: Boolean = true,
@@ -76,7 +74,6 @@ class Settings(ctx: Context) {
         autocomplete = prefs.getBoolean("autocomplete", true),
         agentTabs = prefs.getBoolean("agentTabs", true),
         // "canvas" was removed with xterm.js 6: such a saved choice becomes auto.
-        renderer = prefs.getString("renderer", "auto")!!.let { if (it == "canvas") "auto" else it },
         updateCheck = prefs.getBoolean("updateCheck", true),
         autoUpdate = prefs.getBoolean("autoUpdate", true),
         updateWifiOnly = prefs.getBoolean("updateWifiOnly", true),
@@ -119,7 +116,6 @@ class Settings(ctx: Context) {
             putBoolean("twoFingerEsc", v.twoFingerEsc)
             putBoolean("autocomplete", v.autocomplete)
             putBoolean("agentTabs", v.agentTabs)
-            putString("renderer", v.renderer)
             putBoolean("updateCheck", v.updateCheck)
             putBoolean("autoUpdate", v.autoUpdate)
             putBoolean("updateWifiOnly", v.updateWifiOnly)

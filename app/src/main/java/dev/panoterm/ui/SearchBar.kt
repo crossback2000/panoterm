@@ -40,15 +40,15 @@ import androidx.compose.ui.unit.sp
 import dev.panoterm.R
 import dev.panoterm.term.SearchHit
 import dev.panoterm.term.TermSession
-import dev.panoterm.term.TerminalWebView
+import dev.panoterm.term.TerminalView
 import dev.panoterm.term.TmuxSearch
 import java.util.concurrent.Executors
 
 /**
  * Scrollback search. Inside tmux the history is tmux's, so tmux's copy-mode search does the work
- * (see [TmuxSearch]); otherwise the page searches xterm's own buffer. Main thread only.
+ * (see [TmuxSearch]); otherwise the terminal searches its own buffer. Main thread only.
  */
-class ScrollbackSearch(private val session: TermSession, private val view: () -> TerminalWebView) {
+class ScrollbackSearch(private val session: TermSession, private val view: () -> TerminalView) {
     /** Matches of the last search; null before the first one. */
     var count by mutableStateOf<Int?>(null)
         private set

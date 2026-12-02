@@ -1,0 +1,26 @@
+{
+ "cols": 80,
+ "rows": 24,
+ "scrollback": 10000,
+ "steps": [
+  {
+   "file": "rec/less.bin",
+   "start": 0,
+   "end": 10618
+  },
+  {
+   "resize": [
+    70,
+    15
+   ]
+  },
+  {
+   "file": "rec/less.bin",
+   "start": 10618,
+   "end": 12393
+  },
+  {
+   "check": true
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "cols": 80,
+ "rows": 24,
+ "scrollback": 10000,
+ "steps": [
+  {
+   "file": "rec/git-log.bin",
+   "start": 0,
+   "end": 3597
+  },
+  {
+   "check": true
+  }
+ ]
+}

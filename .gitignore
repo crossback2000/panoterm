@@ -17,3 +17,6 @@ app/libs/core-sources.jar
 keystore.properties
 *.jks
 dist/
+
+# tools/vt-reference (npm install there to regenerate VT fixtures / tables)
+tools/vt-reference/node_modules/

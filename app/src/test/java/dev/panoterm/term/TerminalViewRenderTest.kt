@@ -1,0 +1,210 @@
+package dev.panoterm.term
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/**
+ * Draws [TerminalView] with Android's real graphics stack (Robolectric native graphics) and
+ * checks the pixels: borders join without gaps, colors land in the right cells, wide characters
+ * take two cells, the cursor and the selection show. The PNGs are written to
+ * app/build/render/ for a look.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h600dp-xxhdpi", application = android.app.Application::class)
+class TerminalViewRenderTest {
+    private val outDir = File("build/render").apply { mkdirs() }
+
+    private class Recorder : TerminalView.Callbacks {
+        var ready = false
+        val sent = StringBuilder()
+        var tables = -1
+        var prompt: ApprovalPrompt? = null
+        override fun onReady(cols: Int, rows: Int) { ready = true }
+        override fun onResize(cols: Int, rows: Int) {}
+        override fun onTermData(bytes: ByteArray) { sent.append(String(bytes, Charsets.ISO_8859_1)) }
+        override fun onModes(appCursor: Boolean, bracketedPaste: Boolean) {}
+        override fun onTap() {}
+        override fun onFontSize(size: Int) {}
+        override fun onOpenUrl(url: String, confirm: Boolean) {}
+        override fun onPrompt(prompt: ApprovalPrompt?) { this.prompt = prompt }
+        override fun onTables(count: Int) { tables = count }
+        override fun onGesture(name: String) {}
+        override fun onSelectStart() {}
+        override fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String) {}
+        override fun onPasteMenu(x: Int, y: Int) {}
+    }
+
+    private fun newView(w: Int, h: Int, font: Int = 14, rec: Recorder = Recorder()): TerminalView {
+        val v = TerminalView(RuntimeEnvironment.getApplication())
+        v.bind(font, 0, rec)
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        idle()
+        return v
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+
+    private fun render(v: TerminalView, name: String): Bitmap {
+        idle()
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bmp
+    }
+
+    // Geometry the view uses (see TerminalView): padding 4dp / 2dp, D2Coding at fontSize dp.
+    private fun cellBox(v: TerminalView, col: Int, row: Int): android.graphics.RectF {
+        val f = TerminalView::class.java.getDeclaredField("cellW").apply { isAccessible = true }
+        val g = TerminalView::class.java.getDeclaredField("cellH").apply { isAccessible = true }
+        val cw = f.getFloat(v); val ch = g.getFloat(v)
+        val d = v.resources.displayMetrics.density
+        return android.graphics.RectF(4 * d + col * cw, 2 * d + row * ch, 4 * d + (col + 1) * cw, 2 * d + (row + 1) * ch)
+    }
+
+    private fun pixelsIn(b: Bitmap, r: android.graphics.RectF, pred: (Int) -> Boolean): Int {
+        var n = 0
+        for (y in r.top.toInt() + 1 until r.bottom.toInt() - 1) for (x in r.left.toInt() + 1 until r.right.toInt() - 1) {
+            if (x in 0 until b.width && y in 0 until b.height && pred(b.getPixel(x, y))) n++
+        }
+        return n
+    }
+
+    @Test
+    fun boxDrawingJoinsWithoutGaps() {
+        val v = newView(1200, 900)
+        v.write(("┌──────┬──────┐\r\n│ 앱   │ 장점 │\r\n├──────┼──────┤\r\n╭──────╮ ╔══╦══╗ ┏━━┳━━┓ ╒══╤══╕\r\n│ 둥근 │ ║  ║  ║ ┃  ┃  ┃ │  │  │\r\n" +
+            "╰──────╯ ╠══╬══╣ ┣━━╋━━┫ ╞══╪══╡\r\n         ╚══╩══╝ ┗━━┻━━┛ ╘══╧══╛\r\n ▐▛███▜▌ ░▒▓█ ┄┅┆ ╱╲╳").toByteArray())
+        val b = render(v, "box-drawing")
+        // Row 0 (┌───): every pixel column between the first and the last cell has a lit pixel on the line.
+        val first = cellBox(v, 0, 0)
+        val last = cellBox(v, 14, 0)
+        val cy = ((first.top + first.bottom) / 2).toInt()
+        var gaps = 0
+        for (x in ((first.left + first.right) / 2).toInt() until ((last.left + last.right) / 2).toInt()) {
+            val lit = (cy - 2..cy + 2).any { y -> Color.red(b.getPixel(x, y)) > 128 }
+            if (!lit) gaps++
+        }
+        assertEquals("gaps in a horizontal border", 0, gaps)
+        // Column 0 (│ on rows 0..2): the vertical line runs through the row boundaries.
+        val c0 = cellBox(v, 0, 0)
+        val cx = ((c0.left + c0.right) / 2).toInt()
+        var vgaps = 0
+        for (y in ((c0.top + c0.bottom) / 2).toInt() until ((cellBox(v, 0, 2).top + cellBox(v, 0, 2).bottom) / 2).toInt()) {
+            if ((cx - 2..cx + 2).none { x -> Color.red(b.getPixel(x, y)) > 128 }) vgaps++
+        }
+        assertEquals("gaps in a vertical border", 0, vgaps)
+    }
+
+    @Test
+    fun colorsAttributesAndWideCharacters() {
+        val v = newView(1200, 900)
+        val s = "\u001b[31mR\u001b[0m\u001b[42m G \u001b[0m\u001b[38;2;10;120;250mB\u001b[0m \u001b[7minv\u001b[0m \u001b[1;31mbold\u001b[0m\r\n" +
+            "한글표 😀 漢字\r\n\u001b[4munder\u001b[0m \u001b[4:3mcurly\u001b[0m \u001b[9mstrike\u001b[0m \u001b[2mdim\u001b[0m"
+        v.write(s.toByteArray())
+        val b = render(v, "colors")
+        // Red text in cell 0: some strongly red pixels.
+        assertTrue(pixelsIn(b, cellBox(v, 0, 0)) { Color.red(it) > 150 && Color.green(it) < 80 } > 3)
+        // Green background over cells 1..3 (SGR 42 = #4e9a06).
+        assertTrue(pixelsIn(b, cellBox(v, 1, 0)) { it == Color.rgb(0x4e, 0x9a, 0x06) } > 10)
+        // Truecolor text.
+        assertTrue(pixelsIn(b, cellBox(v, 4, 0)) { Color.blue(it) > 180 && Color.red(it) < 80 } > 3)
+        // Inverse: white background cell.
+        assertTrue(pixelsIn(b, cellBox(v, 6, 0)) { it == Color.WHITE } > 10)
+        // Hangul is drawn across two cells: ink in both halves of '한'.
+        val ink = { c: Int -> Color.red(c) > 100 }
+        assertTrue(pixelsIn(b, cellBox(v, 0, 1), ink) > 3 && pixelsIn(b, cellBox(v, 1, 1), ink) > 3)
+        // The third Hangul syllable starts at column 4 (two cells each).
+        assertTrue(pixelsIn(b, cellBox(v, 4, 1), ink) > 3)
+    }
+
+    @Test
+    fun cursorSelectionAndSearchHighlight() {
+        val v = newView(1200, 900)
+        v.setTermFocused(true)
+        v.write("hello world\r\nsecond line\r\n$ ".toByteArray())
+        var b = render(v, "cursor")
+        // Block cursor (white) at row 2, col 2.
+        assertTrue(pixelsIn(b, cellBox(v, 2, 2)) { it == Color.WHITE } > 20)
+        v.selectAllText()
+        b = render(v, "selection")
+        // Selected blank cells are #4D4D4D.
+        assertTrue(pixelsIn(b, cellBox(v, 20, 0)) { it == Color.rgb(0x4d, 0x4d, 0x4d) } > 20)
+        v.clearSelectionText()
+        var hit: SearchHit? = null
+        v.searchFind("world") { hit = it }
+        assertEquals(SearchHit(1, 0), hit)
+        b = render(v, "search")
+        assertTrue(pixelsIn(b, cellBox(v, 6, 0)) { it == Color.rgb(0xff, 0xb3, 0x00) } > 10)
+    }
+
+    @Test
+    fun repliesTablesAndPromptReachTheCallbacks() {
+        val rec = Recorder()
+        val v = newView(1200, 900, rec = rec)
+        v.write("\u001b[6n\u001b]11;?\u0007".toByteArray())
+        v.write("| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n".toByteArray())
+        idle()
+        assertTrue(rec.ready)
+        assertTrue(rec.sent.toString(), rec.sent.startsWith("\u001b[1;1R\u001b]11;rgb:0000/0000/0000\u001b\\"))
+        assertEquals(1, rec.tables)
+        assertEquals(listOf("1" to "Yes", "2" to "No"), rec.prompt?.options)
+        var tables: List<TermTable>? = null
+        v.tables { tables = it }
+        assertEquals(listOf(listOf("a", "b"), listOf("1", "2")), tables!![0].rows)
+    }
+
+    @Test
+    fun realClaudeCodeSessionRenders() {
+        val dir = File(javaClass.classLoader!!.getResource("vt/rec")!!.toURI())
+        for (name in listOf("claude", "tmux", "vim", "bash-colors")) {
+            // Exactly the recorded size (cols, rows), up to the first resize: the program is still on screen there.
+            val json = org.json.JSONObject(File(dir, "$name.json").readText())
+            val probe = newView(100, 100, font = 11)
+            val cw = TerminalView::class.java.getDeclaredField("cellW").apply { isAccessible = true }.getFloat(probe)
+            val ch = TerminalView::class.java.getDeclaredField("cellH").apply { isAccessible = true }.getFloat(probe)
+            val d = probe.resources.displayMetrics.density
+            val v = newView((json.getInt("cols") * cw + 8 * d + 1).toInt(), (json.getInt("rows") * ch + 6 * d).toInt(), font = 11)
+            assertEquals(json.getInt("cols"), v.term.cols)
+            assertEquals(json.getInt("rows"), v.term.rows)
+            val meta = json.getJSONArray("steps").getJSONObject(0)
+            v.write(File(dir, "$name.bin").readBytes().copyOfRange(meta.optInt("start", 0), meta.getInt("end")))
+            val b = render(v, "rec-$name")
+            var lit = 0
+            for (y in 0 until b.height step 4) for (x in 0 until b.width step 4) if (Color.red(b.getPixel(x, y)) + Color.green(b.getPixel(x, y)) > 200) lit++
+            assertTrue("$name drew nothing", lit > 50)
+        }
+    }
+
+    @Test
+    fun floodOfOutputIsParsedInSlicesAndCompletely() {
+        val v = newView(1200, 900)
+        val big = StringBuilder()
+        for (i in 0 until 20000) big.append("line ").append(i).append(" 한글 \u001b[32mgreen\u001b[0m\r\n")
+        val bytes = big.toString().toByteArray()
+        val t0 = System.nanoTime()
+        v.write(bytes)
+        idle()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        var last = ""
+        v.inputLine { }
+        v.readerText(false) { last = it }
+        assertTrue(last.trimEnd().endsWith("line 19999 한글 green"))
+        println("flood: ${bytes.size / 1024} KB parsed in $ms ms (JVM, including test looper)")
+    }
+}

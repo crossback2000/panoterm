@@ -1,0 +1,64 @@
+[?2004hbash-5.2$ PS1='\[\e[1;32m\]user@host\[\e[0m\]:\[\e[1;34m\]~\[\e[0m\]$ '
+[?2004l[?2004h[1;32muser@host[0m:[1;34m~[0m$ ls --color=always -la files
+[?2004ltotal 36
+drwxr-xr-x 4 xxxxxx xxxxxx 4096 Dec  2 00:57 [0m[01;34m.[0m
+drwxr-xr-x 4 xxxxxx xxxxxx 4096 Dec  2 00:57 [01;34m..[0m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 README.md
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 [01;31marchive.tar.gz[0m
+-rwxr-xr-x 1 xxxxxx xxxxxx    2 Dec  2 00:57 [01;32mbuild.sh[0m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 [01;35mimage.png[0m
+lrwxrwxrwx 1 xxxxxx xxxxxx    9 Dec  2 00:57 [01;36mlink[0m -> README.md
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 00:57 [01;34msrc[0m
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 00:57 [01;34m문서[0m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 한글파일.txt
+[?2004h[1;32muser@host[0m:[1;34m~[0m$ cat ko.txt | head -40
+[?2004l  1  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 1 with ASCII │ 漢字 😀
+  2  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 2 with ASCII │ 漢字 😀
+  3  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 3 with ASCII │ 漢字 😀
+  4  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 4 with ASCII │ 漢字 😀
+  5  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 5 with ASCII │ 漢字 😀
+  6  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 6 with ASCII │ 漢字 😀
+  7  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 7 with ASCII │ 漢字 😀
+  8  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 8 with ASCII │ 漢字 😀
+  9  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 9 with ASCII │ 漢字 😀
+ 10  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 10 with ASCII │ 漢字 😀
+ 11  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 11 with ASCII │ 漢字 😀
+ 12  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 12 with ASCII │ 漢字 😀
+ 13  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 13 with ASCII │ 漢字 😀
+ 14  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 14 with ASCII │ 漢字 😀
+ 15  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 15 with ASCII │ 漢字 😀
+ 16  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 16 with ASCII │ 漢字 😀
+ 17  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 17 with ASCII │ 漢字 😀
+ 18  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 18 with ASCII │ 漢字 😀
+ 19  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 19 with ASCII │ 漢字 😀
+ 20  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 20 with ASCII │ 漢字 😀
+ 21  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 21 with ASCII │ 漢字 😀
+ 22  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 22 with ASCII │ 漢字 😀
+ 23  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 23 with ASCII │ 漢字 😀
+ 24  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 24 with ASCII │ 漢字 😀
+ 25  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 25 with ASCII │ 漢字 😀
+ 26  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 26 with ASCII │ 漢字 😀
+ 27  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 27 with ASCII │ 漢字 😀
+ 28  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 28 with ASCII │ 漢字 😀
+ 29  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 29 with ASCII │ 漢字 😀
+ 30  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 30 with ASCII │ 漢字 😀
+ 31  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 31 with ASCII │ 漢字 😀
+ 32  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 32 with ASCII │ 漢字 😀
+ 33  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 33 with ASCII │ 漢字 😀
+ 34  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 34 with ASCII │ 漢字 😀
+ 35  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 35 with ASCII │ 漢字 😀
+ 36  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 36 with ASCII │ 漢字 😀
+ 37  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 37 with ASCII │ 漢字 😀
+ 38  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 38 with ASCII │ 漢字 😀
+ 39  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 39 with ASCII │ 漢字 😀
+ 40  한글 텍스트 줄입니다. 표와 정렬이 맞아야 합니다 — line 40 with ASCII │ 漢字 😀
+[?2004h[1;32muser@host[0m:[1;34m~[0m$ printf '\e[1mbold\e[0m \e[3mitalic\e[0m \e[4munder\e[0m \e[7minverse\e[0m \e[38;5;208m256\e[0m \e[38;2;10;200;90mrgb\e[0m\n'
+[?2004l[1mbold[0m [3mitalic[0m [4munder[0m [7minverse[0m [38;5;208m256[0m [38;2;10;200;90mrgb[0m
+[?2004h[1;32muser@host[0m:[1;34m~[0m$ printf '\u250c\u2500\u2500\u252c\u2500\u2500\u2510\n\u2502\uac00\u2502ab\u2502\n\u2514\u2500\u2500\u2534\u2500\u2500\u2518\n'
+[?2004l┌──┬──┐
+│가│ab│
+└──┴──┘
+[?2004h[1;32muser@host[0m:[1;34m~[0m$ [K[1;32muser@host[0m:[1;34m~[0m$ seq 1 60 | paste -sd, -
+[?2004l1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60
+[?2004h[1;32muser@host[0m:[1;34m~[0m$ [K[1;32muser@host[0m:[1;34m~[0m$ exit
+[?2004lexit
