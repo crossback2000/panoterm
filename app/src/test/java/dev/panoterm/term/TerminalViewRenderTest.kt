@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -234,5 +236,49 @@ class TerminalViewRenderTest {
         v.readerText(false) { last = it }
         assertTrue(last.trimEnd().endsWith("line 19999 한글 green"))
         println("flood: ${bytes.size / 1024} KB parsed in $ms ms (JVM, including test looper)")
+    }
+
+    private fun wheel(v: TerminalView, notches: Float, x: Float = 50f, y: Float = 50f) {
+        val p = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val c = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; setAxisValue(MotionEvent.AXIS_VSCROLL, notches) }
+        val e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_SCROLL, 1, arrayOf(p), arrayOf(c), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        assertTrue(v.dispatchGenericMotionEvent(e))
+        e.recycle()
+        idle()
+    }
+
+    @Test
+    fun mouseWheelScrollsTheScrollbackAndReachesMousePrograms() {
+        val rec = Recorder()
+        val v = newView(1000, 800, rec = rec)
+        val b = StringBuilder()
+        for (i in 0 until 200) b.append("line ").append(i).append("\r\n")
+        v.write(b.toString().toByteArray())
+        idle()
+        val bottom = v.term.buffer.ydisp
+        assertEquals(v.term.buffer.ybase, bottom)
+        wheel(v, 1f) // up: older output
+        assertEquals(bottom - 3, v.term.buffer.ydisp)
+        wheel(v, 2f)
+        assertEquals(bottom - 9, v.term.buffer.ydisp)
+        wheel(v, -1f) // down
+        assertEquals(bottom - 6, v.term.buffer.ydisp)
+        wheel(v, 0.4f); wheel(v, 0.4f) // touchpad: fractions add up
+        assertEquals(bottom - 8, v.term.buffer.ydisp)
+        wheel(v, -0.4f) // turning around drops the other way's leftover (-0.4): 1.2 lines → 1
+        assertEquals(bottom - 7, v.term.buffer.ydisp)
+        wheel(v, -0.4f); wheel(v, -0.4f) // 0.2 + 1.2 + 1.2
+        assertEquals(bottom - 5, v.term.buffer.ydisp)
+        wheel(v, -100f)
+        assertEquals(bottom, v.term.buffer.ydisp)
+
+        // tmux "mouse on" / vim: alternate screen with SGR mouse reporting gets wheel events.
+        v.write("\u001b[?1049h\u001b[?1000h\u001b[?1006h".toByteArray())
+        idle()
+        rec.sent.setLength(0)
+        wheel(v, 1f)
+        wheel(v, -1f)
+        val sent = rec.sent.toString()
+        assertTrue(sent, Regex("^\u001b\\[<64;\\d+;\\d+M\u001b\\[<65;\\d+;\\d+M$").matches(sent))
     }
 }

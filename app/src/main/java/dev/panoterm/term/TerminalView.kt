@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -731,6 +732,36 @@ class TerminalView(ctx: Context) : View(ctx) {
                 term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (n > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
             }
         }
+    }
+
+    private var wheelAcc = 0f
+
+    /**
+     * Mouse wheel and touchpad scroll (hardware mouse): the scrollback moves [WHEEL_LINES] lines a
+     * notch; a program in the alternate screen with mouse mode on (tmux, vim) gets one wheel event
+     * a notch, as a real terminal sends. Sideways scroll pans a fixed-width screen.
+     */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_SCROLL || !e.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) return super.onGenericMotionEvent(e)
+        val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+        val h = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+        if (v != 0f) {
+            stopFling(); setOffset(0f)
+            val (col, _, vr) = cellAt(e.x, e.y)
+            wheelCol = col; wheelRow = vr
+            val d = -v * (if (term.isAltBuffer) 1 else WHEEL_LINES)
+            if (wheelAcc * d < 0) wheelAcc = 0f // turned around: drop the other way's leftover
+            wheelAcc += d
+            val n = wheelAcc.toInt()
+            if (n != 0) { wheelAcc -= n; scrollBy(n) }
+        }
+        if (h != 0f && fixedCols > 0) {
+            scrollXPos += h * cellW * WHEEL_LINES
+            clampScrollX()
+            if (hasSelection()) placeHandlesAndExclusion()
+            invalidate()
+        }
+        return true
     }
 
     private fun afterViewScroll() {
@@ -1514,6 +1545,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     companion object {
         const val SCROLLBACK = 10000
+        private const val WHEEL_LINES = 3 // lines a wheel notch moves the scrollback
         private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
         private const val BLINK_MS = 600L
         private const val ANALYZE_DELAY_MS = 300L

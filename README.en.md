@@ -107,6 +107,7 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 
 - The phone keyboard composes text exactly as in a normal text field, and only committed text is sent to the server. Samsung Keyboard, Gboard, Cheonjiin and Japanese input follow the same rules.
 - Bluetooth hardware keyboard shortcuts, CapsLock→Ctrl and volume key→Ctrl.
+- Mouse and touchpad wheel scroll the scrollback (3 lines a notch). Programs with mouse mode on, such as tmux `mouse on` or vim, receive the wheel events directly.
 - The on-screen key bar can be reordered and customized, with a description for each key in the editor.
 
 ---

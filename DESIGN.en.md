@@ -135,7 +135,13 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 - CapsLock→Ctrl applies only while held and is released on focus loss, so Ctrl never sticks.
 - Korean/English switching is left to the phone keyboard. The in-app Hangul automaton is an optional fallback for keyboards that cannot type Korean from hardware keys (off by default).
 
-### 5.3 On-screen key bar
+### 5.3 Mouse
+
+- Wheel and touchpad scroll arrive as `ACTION_SCROLL` in `onGenericMotionEvent`. On the normal screen a notch moves the scrollback 3 lines; on the alternate screen, when the program has mouse mode on, a notch sends one wheel event. Fractional scroll accumulates, and the leftover is dropped when the direction turns.
+- Horizontal scroll pans a fixed-column screen.
+- Clicks and drags take the same path as touch.
+
+### 5.4 On-screen key bar
 
 - Order and contents are editable, with a description for each key in the editor.
 - Ctrl/Alt are sticky modifiers that apply to the next character.
