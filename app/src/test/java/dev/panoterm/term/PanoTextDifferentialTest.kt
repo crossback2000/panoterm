@@ -48,7 +48,7 @@ class PanoTextDifferentialTest {
             check("tables", it.get("tables"), PanoText.findTables(logical).map { t -> mapOf("header" to t.header, "rows" to t.rows) })
             check("readerLast", it.get("readerLast"), PanoText.readerText(logical, "last"))
             check("readerRecent", it.get("readerRecent"), PanoText.readerText(logical, "recent"))
-            check("prompt", it.get("prompt"), PanoText.findPrompt(rows.takeLast(40))?.let { p ->
+            check("prompt", it.get("prompt"), PanoText.findQuestionPrompt(rows.takeLast(40))?.let { p ->
                 mapOf("q" to p.q, "opts" to p.opts.map { o -> mapOf("n" to o.first, "label" to o.second) })
             })
             val text = logical.joinToString("\n")

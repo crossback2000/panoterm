@@ -146,6 +146,9 @@ class TermSession(
     private var attempt = 0
     private var reconnectTask: Runnable? = null
     private var lastNotify = 0L
+    private val done = DoneDetector()
+    /** Claude Code's spinner is on screen (set by the session's terminal). */
+    @Volatile var agentBusy = false
     @Volatile private var connectedAt = 0L
 
     private val scanner = OutputScanner(
@@ -700,6 +703,7 @@ class TermSession(
     /** Main thread. Recomputes [agent] and starts a tmux poll when one is due. */
     private fun tick() {
         if (_state.value != State.CONNECTED) {
+            done.reset()
             _agent.value = AgentState.OFFLINE
             _windows.value = emptyList()
             return
@@ -711,13 +715,27 @@ class TermSession(
         }
         val visible = app.isForeground && app.visibleSessionId == id
         if (visible) activity.seen()
+        val own = activity.state()
         val windowsState = _windows.value.fold(AgentState.IDLE) { acc, w -> maxState(acc, w.state) }
-        _agent.value = maxState(activity.state(), windowsState)
+        _agent.value = maxState(own, windowsState)
+        val now = System.currentTimeMillis()
+
+        // Claude finished a turn: from its screen, which is kept up to date in the background too
+        // (tmux: the window on screen). Output volume can't tell: a long command or a background
+        // shell leaves the screen still. notifyUser skips it while the user is looking.
+        val claude = when {
+            own == AgentState.WAITING -> AgentState.WAITING
+            agentBusy -> AgentState.WORKING
+            else -> AgentState.IDLE
+        }
+        if (done.update(claude, now)) {
+            DiagLog.i(log, "work finished")
+            if (app.settings.current.notifyOnDone) notifyUser(host.title, str(R.string.notify_done))
+        }
 
         // Nobody sees the tabs while the app is in the background: no polling then.
         val name = tmuxName()
         val interval = if (visible) 2000L else 5000L
-        val now = System.currentTimeMillis()
         if (name == null || !app.isForeground || !app.settings.current.agentTabs || polling || now - lastPoll < interval) return
         lastPoll = now
         polling = true

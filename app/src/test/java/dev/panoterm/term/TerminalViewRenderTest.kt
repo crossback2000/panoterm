@@ -184,6 +184,19 @@ class TerminalViewRenderTest {
         assertEquals("No", p.options[2].second)
     }
 
+    /** A real Claude Code (2.1.334) free-form question (AskUserQuestion), captured from tmux with its colors. */
+    @Test
+    fun realClaudeCodeQuestionIsDetected() {
+        val rec = Recorder()
+        val v = newView(1200, 900, rec = rec)
+        val screen = javaClass.classLoader!!.getResource("vt/claude-question.ans")!!.readText()
+        v.write(screen.trimEnd('\n').replace("\n", "\r\n").toByteArray())
+        idle()
+        assertEquals("Which color do you prefer?", rec.prompt?.question)
+        assertEquals(listOf("1", "2", "3", "4", "5"), rec.prompt!!.options.map { it.first })
+        assertEquals(false, rec.prompt!!.multi)
+    }
+
     @Test
     fun realClaudeCodeSessionRenders() {
         val dir = File(javaClass.classLoader!!.getResource("vt/rec")!!.toURI())

@@ -140,6 +140,9 @@ fun SettingsScreen(
             Toggle(stringResource(R.string.settings_bell), stringResource(R.string.settings_bell_sub), v.notifyOnBell) { b ->
                 app.settings.update { it.copy(notifyOnBell = b) }
             }
+            Toggle(stringResource(R.string.settings_notify_done), stringResource(R.string.settings_notify_done_sub), v.notifyOnDone) { b ->
+                app.settings.update { it.copy(notifyOnDone = b) }
+            }
             Toggle(stringResource(R.string.settings_notify_actions), stringResource(R.string.settings_notify_actions_sub), v.notifyActions) { b ->
                 app.settings.update { it.copy(notifyActions = b) }
             }

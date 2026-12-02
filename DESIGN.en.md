@@ -55,7 +55,7 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 ```
 ┌─ Kotlin + Jetpack Compose ──────────────────────────────────────┐
 │  ui/      screens, key bar, overlays (table lens, reader,       │
-│           approval buttons)                                     │
+│           choice buttons)                                       │
 │  term/    TermSession, input (InputCore · ImeMirror),           │
 │           autocomplete, output detection (OutputScanner ·       │
 │           AgentStatus)                                          │
@@ -160,7 +160,11 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 
 - **SSH side channels**: autocomplete (folder listings, user commands), current folder lookup, tmux window status and tmux search run on separate exec channels and never type anything into the terminal.
 - **Output detection**: `OutputScanner` handles the terminal bell, OSC 9/777 notifications and OSC 52 clipboard on the raw output stream. It runs independently of the view, so it works while the app is in the background. `AgentStatus` decides from screen contents whether the agent is working, waiting for approval or idle.
-- **Approval prompts**: near the bottom of the screen, a question line ("Do you want", "Would you like", "Allow ", "Proceed?" and so on) followed by at least two numbered options is shown as a button bar below the terminal and as notification buttons. A regression test uses a captured real Claude Code permission prompt as its fixture. Choices whose question does not match these rules (free-form questions, for example) are not detected.
+- **Choice detection** (`PanoText.findPrompt`) applies two rules in order:
+  1. **Selection menu**: starting from the last cursor line on screen (`❯ N.`), the numbered items above and below are collected. Lines indented deeper than the items (wrapping, descriptions) and rules between items belong to the menu. Numbers must run from 1 without gaps, at least two of them. The line just above the items is the question; a rule there means someone is typing a numbered list in Claude's input box, so it is not a menu. Checkbox items (`[ ]`, `[✔]`) mark a multiple-choice menu.
+  2. **Question wording**: a question line ("Do you want", "Would you like", "Allow ", "Proceed?" and so on) followed by at least two numbered options. These are the rules of the JavaScript reference, checked by the differential test.
+- **Choice buttons**: a number button sends that digit and Esc sends ESC. In a multiple-choice menu digits toggle checkboxes, so **Next →** (`ESC [ C`) moves on to Claude's submit step. Multiple-choice menus get no notification buttons. Regression tests use captured real Claude Code screens (permission, free-form question, multiple choice, submit review) as fixtures.
+- **Working detection and work finished notifications**: `PanoText.agentBusy` decides from Claude's spinner line (`* Slithering… (7s · …)`) or "esc to interrupt" near the bottom of the screen whether it is working. Output volume is not used: while a long command runs or a background shell is awaited, Claude barely redraws the screen. `DoneDetector` notifies once when a session that was working for 15 seconds or more has not been working for 3 seconds, and cancels when it becomes WAITING (choices on screen, a bell or a hook notification). The session's terminal persists without a screen, so this works with the app in the background (with tmux, for the window on screen).
 - **Focus reporting**: while the terminal is visible and the app is in the foreground, programs that enabled focus reporting (`?1004`) are told they have focus.
 
 ---
@@ -185,7 +189,7 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 |---|---|
 | Update verification | An APK from GitHub releases is installed with `PackageInstaller` only after checking (1) a size limit, (2) its SHA-256 hash, (3) the package name and (4) that its signing certificate matches the installed app. |
 | Clipboard and links | Server→phone clipboard (OSC 52) is off by default. OSC 8 links show the real host instead of the link text and ask for confirmation. |
-| Notification replies | Handled only while the device is unlocked, and not sent if the choices on screen have changed. |
+| Notification replies | Handled only while the device is unlocked, and not sent if the choices on screen have changed. Multiple-choice menus get no notification buttons. |
 | Release signing | The signing key exists only in encrypted Actions secrets, and the release workflow compares the certificate SHA-256 with a pinned value. |
 | Supply chain | Actions pinned to commit SHAs, Gradle wrapper validation, Dependabot for dependency updates. CI runs without secrets. |
 | Commit metadata | CI checks that every new commit's author and committer email is a GitHub noreply address, so no personal email enters the public history. |
@@ -222,9 +226,9 @@ Terminal screen contents and typed commands are never recorded. The app never se
 | Layer | Tool | Scope |
 |---|---|---|
 | Go core | `go test` (in-process SSH server) | Connect, PTY, environment, window size, SFTP, streaming transfer, port forwarding, host key rejection, hardware key signing, keepalive tolerance and timeout |
-| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, autocomplete, paste sanitizing, syntax highlighting, backup encryption, redaction, bug report links, tmux script quoting, tmux search (run against real tmux when available) |
+| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, redaction, bug report links, tmux script quoting, tmux search (run against real tmux when available) |
 | Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), table detection, reader and approval prompts (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
-| Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including a captured real Claude Code approval prompt |
+| Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including choice detection on captured real Claude Code permission and question screens (with colors) |
 | Static analysis | Android lint (`lintDebug`) | Fails on any error. Known false positives are suppressed in code with the reason next to them |
 | Manual | Real device | IME behavior (Samsung Keyboard, Gboard), K380, Tailscale sign-in, auto-update |
 

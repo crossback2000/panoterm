@@ -30,6 +30,8 @@ class Settings(ctx: Context) {
         val notifyOnBell: Boolean = true,
         /** Approve (1 / 2 / Esc) or reply from the notification, without opening the app. */
         val notifyActions: Boolean = true,
+        /** Notify when Claude finishes a turn that took a while (read from its screen; no server-side hook needed). */
+        val notifyOnDone: Boolean = true,
         /**
          * Let the server set the phone clipboard (OSC 52, e.g. tmux set-clipboard). Off by default:
          * any output (`cat` of a downloaded file, a log) could silently replace the clipboard.
@@ -67,6 +69,7 @@ class Settings(ctx: Context) {
             .getOrDefault(HangulToggle.SHIFT_SPACE),
         notifyOnBell = prefs.getBoolean("notifyOnBell", true),
         notifyActions = prefs.getBoolean("notifyActions", true),
+        notifyOnDone = prefs.getBoolean("notifyOnDone", true),
         remoteClipboard = prefs.getBoolean("remoteClipboard", false),
         keepScreenOn = prefs.getBoolean("keepScreenOn", true),
         approvalOverlay = prefs.getBoolean("approvalOverlay", true),
@@ -110,6 +113,7 @@ class Settings(ctx: Context) {
             putString("hangulToggle", v.hangulToggle.name)
             putBoolean("notifyOnBell", v.notifyOnBell)
             putBoolean("notifyActions", v.notifyActions)
+            putBoolean("notifyOnDone", v.notifyOnDone)
             putBoolean("remoteClipboard", v.remoteClipboard)
             putBoolean("keepScreenOn", v.keepScreenOn)
             putBoolean("approvalOverlay", v.approvalOverlay)

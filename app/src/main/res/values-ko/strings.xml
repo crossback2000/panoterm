@@ -32,7 +32,7 @@
     <string name="settings_agent_tabs">작업 상태 탭</string>
     <string name="settings_agent_tabs_sub">세션·tmux 창마다 작업 중(파랑)/승인 대기(주황)를 위쪽 탭에 표시, 탭하면 바로 전환</string>
     <string name="settings_approval">승인 버튼 표시</string>
-    <string name="settings_approval_sub">\"Do you want to proceed?\" 같은 선택지를 큰 버튼으로</string>
+    <string name="settings_approval_sub">Claude Code의 선택지(권한 확인, 질문)를 터미널 아래 버튼으로</string>
     <string name="settings_bell">터미널 벨 알림</string>
     <string name="settings_bell_sub">다른 화면에 있을 때 벨(입력 대기)을 알림으로</string>
     <string name="settings_remote_clip">서버에서 클립보드 복사</string>
@@ -341,6 +341,10 @@
     <string name="go_modules_generated">go-licenses로 생성된 목록</string>
     <string name="go_modules_missing">아직 생성되지 않음 — scripts/gen-go-licenses.ps1 실행 필요</string>
     <string name="trademarks">Tailscale은 Tailscale Inc.의, WireGuard는 Jason A. Donenfeld의, Claude는 Anthropic의 상표입니다. PanoTerm는 이들과 무관하며 보증받지 않았습니다.</string>
+    <string name="notify_done">작업이 끝났어요</string>
+    <string name="settings_notify_done">작업 끝나면 알림</string>
+    <string name="settings_notify_done_sub">Claude가 15초 넘게 하던 작업을 마치면, 다른 화면에 있을 때 알려줘요. 서버 설정이 필요 없어요</string>
+    <string name="approval_next">다음 →</string>
     <string name="notify_bell">입력을 기다리고 있습니다 (터미널 벨)</string>
     <string name="notify_default">알림</string>
     <string name="clipboard_from_server">서버가 클립보드를 바꿨습니다</string>
