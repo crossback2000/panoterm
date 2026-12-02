@@ -64,6 +64,27 @@ class TerminalInputView(ctx: Context) : View(ctx) {
         imm.showSoftInput(this, 0)
     }
 
+    /**
+     * Hardware keys reach [handleHardwareKey] through MainActivity even when this view isn't the
+     * phone keyboard's field (focus went elsewhere, e.g. after a reconnect). Then the keyboard
+     * never sees them: no Hangul composition, Shift+Space switches nothing, everything types as
+     * English. Called on each hardware key down: takes the keyboard's field back, so from the
+     * next key on it composes again. At most once a second, so a keyboard that won't take the
+     * field doesn't cost a focus change per key. Returns true if it tried.
+     */
+    fun reclaimKeyboard(): Boolean {
+        if (!hasWindowFocus()) return false
+        val focused = isFocused
+        if (focused && imm.isActive(this)) return false
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastReclaim < 1000) return false
+        lastReclaim = now
+        dev.panoterm.diag.DiagLog.w("ime", "hardware key without keyboard field (focused=$focused), taking it back")
+        if (focused) imm.restartInput(this) else requestFocus()
+        return true
+    }
+    private var lastReclaim = 0L
+
     fun toggleCtrl() = core.toggleCtrl()
     fun toggleAlt() = core.toggleAlt()
 

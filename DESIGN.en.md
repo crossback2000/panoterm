@@ -99,7 +99,7 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 
 **Verification**: `tools/vt-reference` produces reference states with xterm.js 6.0.0, and `VtDifferentialTest` compares the Kotlin emulator's result for the same input cell by cell. Inputs are fixed cases, recordings of real programs and fuzzed streams. States where xterm.js breaks its own buffer (shrinking then growing with very little scrollback, for example) are marked `invalid` and not compared from there on; the Kotlin side repairs such a buffer.
 
-**Color themes**: terminal colors are grouped in a `ColorScheme` (default foreground, background, cursor, 256 colors, selection). Dark is xterm.js's defaults; light uses GitHub Light's 16 colors with the same 256-color cube. Switching theme returns colors a program changed over OSC to the new theme's defaults, and OSC 10/11 queries and OSC 110–112 resets follow the current theme. App surfaces take a `Palette` (dark or light) from a CompositionLocal; dialogs and settings use Material's color scheme. Tests check every text/surface pair for WCAG AA contrast (4.5:1 or more).
+**Color themes**: terminal colors are grouped in a `ColorScheme` (default foreground, background, cursor, 256 colors, selection). Dark is xterm.js's defaults; light uses GitHub Light's 16 colors with the same 256-color cube. Switching theme returns colors a program changed over OSC to the new theme's defaults, and OSC 10/11 queries and OSC 110–112 resets follow the current theme. App surfaces take a `Palette` (dark or light) from a CompositionLocal; dialogs and settings use Material's color scheme. Tests check every text/surface pair for WCAG AA contrast (4.5:1 or more). When a terminal cell's text and background are both palette colors with contrast under 3:1 (for example tmux's default black-on-green status line in the light theme), the text is drawn in the theme foreground or background, whichever contrasts more. Colors a program set as RGB are left as they are.
 
 **Library choice**: the Termux terminal library is not used because its license (part of a GPLv3 repository) is unclear.
 
@@ -133,6 +133,7 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 ### 5.2 Hardware keyboard
 
 - The IME sees hardware keys first; keys it passes on are handled in the Activity's `dispatchKeyEvent`, before Compose focus handling. Tab, arrows and Esc therefore reach the terminal instead of moving UI focus.
+- If a hardware key arrives while the input view is not the IME's target (it lost focus), the input view takes focus back so the IME handles Hangul composition and language switching from the next key on (at most once a second, diagnostic log tag `ime`).
 - xterm sequences: Shift+Tab → `ESC [ Z`, Alt → ESC prefix, F1–F12, Home/End/PgUp/PgDn, Shift/Alt+Enter → `ESC CR` (new line).
 - CapsLock→Ctrl applies only while held and is released on focus loss, so Ctrl never sticks.
 - Some keyboards and devices send Esc as BACK, or turn an unhandled Esc into BACK. A BACK from an external hardware keyboard is Esc in the terminal; only the on-screen back gesture closes a screen. With predictive back on, the system takes BACK before `dispatchKeyEvent`, so `MainActivity` sets `enableOnBackInvokedCallback="false"`.

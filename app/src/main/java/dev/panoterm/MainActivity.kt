@@ -294,6 +294,7 @@ class MainActivity : FragmentActivity() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) t.toggleCtrl()
                 return true
             }
+            if (event.action == KeyEvent.ACTION_DOWN) t.reclaimKeyboard()
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (t.handleHardwareKey(event)) {
                     consumedDown.add(event.keyCode)

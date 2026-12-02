@@ -87,6 +87,26 @@ class TerminalViewRenderTest {
         return n
     }
 
+    /** tmux's default status line (black on green) in the light theme: the text must stand out. */
+    @Test
+    fun tmuxStatusLineReadsInLightTheme() {
+        val v = newView(1200, 300)
+        v.setLightTheme(true)
+        v.write("\u001b[30;42m[main] 0:bash* 1:claude  00:41 03-Dec-26\u001b[0m".toByteArray())
+        val b = render(v, "tmux-status-light")
+        // In the cells of "main": the darkest and lightest pixels (cell and glyph) differ enough.
+        var lo = 1f; var hi = 0f
+        for (col in 1..4) {
+            val r = cellBox(v, col, 0)
+            for (y in r.top.toInt() + 1 until r.bottom.toInt() - 1) for (x in r.left.toInt() + 1 until r.right.toInt() - 1) {
+                val l = TerminalView.luminance(b.getPixel(x, y) and 0xFFFFFF)
+                lo = minOf(lo, l); hi = maxOf(hi, l)
+            }
+        }
+        val ratio = (hi + 0.05f) / (lo + 0.05f)
+        assertTrue("status text contrast $ratio", ratio >= 3f)
+    }
+
     @Test
     fun boxDrawingJoinsWithoutGaps() {
         val v = newView(1200, 900)
