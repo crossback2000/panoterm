@@ -456,6 +456,12 @@ class TerminalView(ctx: Context) : View(ctx) {
             bgC = palette(fg, fgMode, false).let { if (it < 0) theme.foreground else it }
             drawBg = true
         }
+        // Palette colors only (a program's own RGB is left alone): text the palette leaves too
+        // close to its cell, like tmux's black-on-green status line in the light theme, takes
+        // the theme's foreground or background, whichever stands out more.
+        if (drawBg && fgMode != dev.panoterm.term.vt.Attr.CM_RGB && bgMode != dev.panoterm.term.vt.Attr.CM_RGB) {
+            fgC = readableOn(bgC, fgC, theme.foreground, theme.background)
+        }
         if (selected) {
             val selC = theme.scheme.selection
             bgC = if (inverse || bgMode != 0) blend(bgC, selC, 0x80 / 255f) else selC
@@ -1565,6 +1571,30 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     companion object {
+        /** sRGB channel (0..255) to linear light, for WCAG relative luminance. */
+        private val LINEAR = FloatArray(256) { i ->
+            val c = i / 255f
+            if (c <= 0.04045f) c / 12.92f else Math.pow((c + 0.055) / 1.055, 2.4).toFloat()
+        }
+
+        internal fun luminance(rgb: Int): Float =
+            0.2126f * LINEAR[(rgb shr 16) and 255] + 0.7152f * LINEAR[(rgb shr 8) and 255] + 0.0722f * LINEAR[rgb and 255]
+
+        /** WCAG contrast ratio of two colors (1 = same, 21 = black on white). */
+        internal fun contrast(a: Int, b: Int): Float {
+            val la = luminance(a); val lb = luminance(b)
+            return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
+        }
+
+        /** Below this the palette's text on a palette cell is swapped for the theme's (WCAG large text). */
+        internal const val MIN_CONTRAST = 3f
+
+        /** [fg] on [bg] if it reads well enough, else whichever of [a] and [b] stands out more on [bg]. */
+        internal fun readableOn(bg: Int, fg: Int, a: Int, b: Int): Int {
+            if (contrast(fg, bg) >= MIN_CONTRAST) return fg
+            return if (contrast(a, bg) >= contrast(b, bg)) a else b
+        }
+
         const val SCROLLBACK = 10000
         private const val WHEEL_LINES = 3 // lines a wheel notch moves the scrollback
         private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
