@@ -544,7 +544,12 @@ fun TerminalScreen(
                     if (searchOpen) SearchBar(search, onClose = ::closeSearch)
                     val p = prompt
                     if (p != null && settings.approvalOverlay) {
-                        ApprovalBar(p, onChoose = { n -> input.settle(); session.send(n) }, onEsc = { input.settle(); session.send("\u001b") })
+                        ApprovalBar(
+                            p,
+                            onChoose = { n -> input.settle(); session.send(n) },
+                            onEsc = { input.settle(); session.send("\u001b") },
+                            onNext = { input.settle(); session.send("\u001b[C") },
+                        )
                     }
                 }
 

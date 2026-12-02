@@ -194,13 +194,15 @@ fun ReaderView(load: (lastOnly: Boolean, (String) -> Unit) -> Unit, initialFont:
 // ------------------------------------------------------------------ approval bar
 
 @Composable
-fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit) {
+fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color(0xFF1A237E)).padding(6.dp)) {
         Text(prompt.question, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             prompt.options.forEach { (n, label) ->
                 Button(onClick = { onChoose(n) }) { Text("$n. ${label.take(28)}", maxLines = 1) }
             }
+            // Checkbox menu: numbers toggle; → goes on to Claude's "Submit answers" step.
+            if (prompt.multi) OutlinedButton(onClick = onNext) { Text(stringResource(R.string.approval_next)) }
             OutlinedButton(onClick = onEsc) { Text("Esc") }
         }
     }

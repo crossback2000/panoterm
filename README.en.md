@@ -45,7 +45,7 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 |---|---|
 | **Readability** | Wide view, table lens and reader mode show 120–200 column output on a phone without broken lines |
 | **Connectivity** | Built-in Tailscale (no VPN slot used), automatic tmux attach, keepalive and automatic reconnect |
-| **Agent operations** | Approval buttons, activity tabs, replies from notifications, prompt composer, autocomplete |
+| **Agent operations** | Choice buttons, activity tabs, work finished notifications, replies from notifications, prompt composer, autocomplete |
 | **Security** | Keys kept in Android Keystore / StrongBox, host key verification (TOFU), signature- and hash-verified updates |
 | **Privacy** | No account, ads, payments, cloud sync or usage analytics. All data stays on the device |
 
@@ -79,10 +79,11 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 
 ### 3.2 AI agent workflow
 
-- **Approval buttons**: when Claude Code asks for permission ("Do you want to create …?", "Do you want to proceed?" and so on), a bar of choice buttons (1 / 2 / 3 / Esc) appears below the terminal. Can be turned off in settings.
+- **Choice buttons**: when Claude Code asks for permission ("Do you want to proceed?") or asks any question with choices, a bar of numbered buttons (1 / 2 / 3 … / Esc) appears below the terminal, so one tap answers without the keyboard. In multiple-choice questions the numbers toggle the checkboxes and **Next →** moves on to submitting. Can be turned off in settings.
 - **Activity tabs**: each session and tmux window shows working (blue), waiting for input or approval (orange) or idle (green); tap to switch.
-- **Notifications**: while you are in another app, an Android notification tells you when the agent is waiting (Claude Code hook, terminal bell, an approval choice on screen).
-- **Reply from notifications**: when an approval choice is on screen, pick it with the notification's buttons (1 / 2 / 3 or Esc); otherwise send a prompt from the notification's reply field. Works only while the device is unlocked, and nothing is sent if the screen changed after the notification.
+- **Notifications**: while you are in another app, an Android notification tells you when the agent is waiting (Claude Code hook, terminal bell, choices on screen).
+- **Work finished notifications**: when Claude finishes something that took more than 15 seconds, you get a notification. It is read from Claude's working indicator on screen (spinner, "esc to interrupt"), so no server-side hook is needed. Nothing is sent twice when an approval prompt or a hook notification has already told you.
+- **Reply from notifications**: when choices are on screen, pick one with the notification's buttons (1 / 2 / 3 or Esc); otherwise send a prompt from the notification's reply field. Multiple-choice questions are answered in the app. Works only while the device is unlocked, and nothing is sent if the screen changed after the notification.
 - **Focus reporting**: while the terminal is on screen and the app is in the foreground, the running program is told it has focus.
 - **Prompt composer** (`✎`): write and edit a long prompt over several lines in a normal text field, then send it at once. Unsent text stays as a per-host draft, and sent prompts can be reused from the recent history (30 entries).
 - **Autocomplete**: suggests `/` commands in Claude's input box, user commands (`~/.claude/commands`), skills, `@` files and `cd` paths in the shell. Server lookups run on a separate SSH channel and never mix with terminal input.
@@ -192,7 +193,7 @@ Connections from the app set `MOBILE_TERM=1`. Add the following to `~/.claude/CL
 
 ### 7.3 Notification hook
 
-Copy [`extras/claude-notify.sh`](extras/claude-notify.sh) to `~/.claude/` (`chmod +x`) and register it as a hook in `~/.claude/settings.json` as described in the file.
+Waiting, choice and work finished notifications work without any server setup. To receive Claude Code's own notification messages as well, copy [`extras/claude-notify.sh`](extras/claude-notify.sh) to `~/.claude/` (`chmod +x`) and register it as a hook in `~/.claude/settings.json` as described in the file.
 
 ---
 
@@ -289,7 +290,7 @@ cd core && go test ./...                  # Go core: connect, keepalive, SFTP, f
 
 | Kind | Scope |
 |---|---|
-| Unit tests | Input (IME), key encoding, output detection, agent status, autocomplete, backup encryption, redaction, tmux commands and more |
+| Unit tests | Input (IME), key encoding, output detection, agent status, choice and working detection (captured real Claude Code screens), autocomplete, backup encryption, redaction, tmux commands and more |
 | Differential tests | The terminal emulator (`VtDifferentialTest`), table detection (`PanoTextDifferentialTest`) and link detection (`TermTextDifferentialTest`) are compared cell by cell with a JavaScript reference built on xterm.js 6.0.0, on fixed cases, recordings of real programs and fuzzed input |
 | Rendering tests | `TerminalView` is drawn with Android's graphics stack under Robolectric and checked |
 | Static analysis | Android lint. Any lint error fails CI (e.g. an API newer than minSdk) |

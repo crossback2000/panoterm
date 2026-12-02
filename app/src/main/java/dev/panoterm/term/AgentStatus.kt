@@ -156,14 +156,41 @@ object TmuxStatus {
         else -> AgentState.IDLE
     }
 
-    // Same rules as the on-screen approval detection in term.js.
-    private val QUESTION = Regex("(Do you want|Would you like|Allow |Proceed\\?|진행하시겠|허용하시겠)")
-    private val OPTION = Regex("^\\s*[│┃|]?\\s*(?:❯|›|>|▶)?\\s*(\\d)\\.\\s+(.+?)\\s*[│┃|]?\\s*$")
+    /** A choice prompt in the pane: the same detection as on screen ([PanoText.findPrompt]). */
+    fun findPrompt(lines: List<String>): Boolean = PanoText.findPrompt(lines) != null
+}
 
-    /** A question line followed by at least two numbered options. */
-    fun findPrompt(lines: List<String>): Boolean {
-        val qi = lines.indexOfLast { QUESTION.containsMatchIn(it) }
-        if (qi < 0) return false
-        return lines.drop(qi + 1).count { OPTION.matches(it) } >= 2
+/**
+ * Notices that Claude has finished a turn, for a "work finished" notification without any
+ * server-side hook: it was WORKING for at least [minWorkMs] (a quick answer doesn't count), then
+ * IDLE for [quietMs] (a moment between steps doesn't count). WAITING (an approval prompt, a
+ * bell or a hook notification) and OFFLINE cancel it: the user has already been told, or there is
+ * nothing to report.
+ */
+class DoneDetector(private val minWorkMs: Long = 15_000, private val quietMs: Long = 3_000) {
+    private var workStart = 0L
+    private var armed = false
+    private var idleSince = 0L
+
+    /** Feed the session's state about once a second. True exactly once when the work has ended. */
+    fun update(state: AgentState, now: Long): Boolean {
+        when (state) {
+            AgentState.WORKING -> {
+                if (workStart == 0L) workStart = now
+                idleSince = 0L
+                if (now - workStart >= minWorkMs) armed = true
+            }
+            AgentState.IDLE -> {
+                workStart = 0L
+                if (armed) {
+                    if (idleSince == 0L) idleSince = now
+                    if (now - idleSince >= quietMs) { reset(); return true }
+                }
+            }
+            else -> reset()
+        }
+        return false
     }
+
+    fun reset() { workStart = 0L; armed = false; idleSince = 0L }
 }

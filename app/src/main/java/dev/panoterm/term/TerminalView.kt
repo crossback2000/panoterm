@@ -40,8 +40,13 @@ data class TermTable(val header: Boolean, val rows: List<List<String>>)
 /** Scrollback search result: [count] matches, the shown one is [index] (oldest = 0, -1 = none). */
 data class SearchHit(val count: Int, val index: Int)
 
-/** Claude Code approval prompt detected on screen. */
-data class ApprovalPrompt(val question: String, val options: List<Pair<String, String>>) {
+/** A Claude Code choice prompt (permission, question) detected on screen. */
+data class ApprovalPrompt(
+    val question: String,
+    val options: List<Pair<String, String>>,
+    /** Checkbox menu: a number toggles an option; → moves on to submitting. */
+    val multi: Boolean = false,
+) {
     /** Identifies this prompt: an answer from a notification is sent only while it is still on screen. */
     val key: String get() = (question + "\u0000" + options.joinToString("\u0000") { "${it.first}.${it.second}" }).hashCode().toString(16)
 }
@@ -68,6 +73,8 @@ class TerminalView(ctx: Context) : View(ctx) {
         fun onOpenUrl(url: String, confirm: Boolean)
         fun onPrompt(prompt: ApprovalPrompt?)
         fun onTables(count: Int)
+        /** Claude Code started or stopped working ([PanoText.agentBusy]). */
+        fun onBusy(busy: Boolean) {}
         fun onGesture(name: String)
         /** Long-press started a text selection (for haptic feedback). */
         fun onSelectStart()
@@ -253,6 +260,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var lastPrompt: ApprovalPrompt? = null
     private var promptReported = false
     private var lastTables = -1
+    private var lastBusy = false
     private val analyzeRunnable = Runnable { analyze() }
 
     private fun scheduleAnalyze() {
@@ -265,12 +273,14 @@ class TerminalView(ctx: Context) : View(ctx) {
         val buf = term.buffer
         val bottom = buf.ybase + term.rows
         val view = text.logicalLines(bottom - term.rows, bottom)
-        val p = PanoText.findPrompt(view)?.let { ApprovalPrompt(it.q, it.opts) }
+        val p = PanoText.findPrompt(view)?.let { ApprovalPrompt(it.q, it.opts, it.multi) }
         if (!promptReported || p != lastPrompt) {
             promptReported = true
             lastPrompt = p
             cb?.onPrompt(p)
         }
+        val busy = PanoText.agentBusy(view)
+        if (busy != lastBusy) { lastBusy = busy; cb?.onBusy(busy) }
         val top = buf.ydisp
         val n = PanoText.findTables(text.logicalLines(top - 60, top + term.rows)).size
         if (n != lastTables) { lastTables = n; cb?.onTables(n) }

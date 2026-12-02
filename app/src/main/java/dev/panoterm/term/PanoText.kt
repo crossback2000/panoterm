@@ -12,7 +12,8 @@ package dev.panoterm.term
  */
 object PanoText {
     data class Table(val header: Boolean, val rows: List<List<String>>)
-    data class Prompt(val q: String, val opts: List<Pair<String, String>>)
+    /** A choice prompt: question, numbered options, and whether the options are checkboxes ([multi]). */
+    data class Prompt(val q: String, val opts: List<Pair<String, String>>, val multi: Boolean = false)
     data class RowRange(val start: Int, val end: Int, val text: String)
     data class Cell(val row: Int, val col: Int)
     data class Span(val s: Cell, val e: Cell, val text: String)
@@ -184,8 +185,71 @@ object PanoText {
     private val OPTION = rx("^$SP*[│┃|]?$SP*(?:❯|›|>|▶)?$SP*(\\d)\\.$SP+($DOT+?)$SP*[│┃|]?$SP*\\z")
     private val LABEL_TAIL = rx("$SP{2,}$DOT*\\z")
 
-    /** The last question line in view followed by >= 2 numbered options, or null. */
-    fun findPrompt(view: List<String>): Prompt? {
+    // Claude Code's spinner while it works: "* Slithering…", "* Transmogrifying… (7s · ↓ 177 tokens)",
+    // "✻ Thinking… (12s · esc to interrupt)". Finished turns read "✻ Sautéed for 16s · done …".
+    private val SPINNER = rx("^$SP*[·✢✳✶✻✽*]$SP+[^$S…]+…$SP*(?:\\(|\\z)")
+
+    /** Claude Code is working (its spinner or "esc to interrupt" near the bottom of [view]). */
+    fun agentBusy(view: List<String>): Boolean =
+        view.takeLast(15).any { SPINNER.containsMatchIn(it) || it.contains("esc to interrupt", ignoreCase = true) }
+
+    /** A choice prompt on screen: a selection menu ([findSelectMenu]), else a question with options ([findQuestionPrompt]). */
+    fun findPrompt(view: List<String>): Prompt? = findSelectMenu(view) ?: findQuestionPrompt(view)
+
+    // A menu item: optional cursor (❯ › ▶), number, label. Group 1 = cursor, 2 = number, 3 = label.
+    private val MENU_ITEM = rx("^$SP*[│┃|]?$SP*(❯|›|▶)?$SP*(\\d{1,2})\\.$SP+($DOT+?)$SP*[│┃|]?$SP*\\z")
+    private val MENU_RULE = rx("^$SP*[─━╌═┄┈]{3,}$SP*\\z")
+    private val CHECKBOX = rx("^\\[[^\\]]?\\]")
+    private val BULLET = rx("^[●○☐☒•◆◇]$SP*")
+
+    private fun indentOf(s: String): Int { var i = 0; while (i < s.length && isJsSpace(s[i])) i++; return if (i == s.length) -1 else i }
+
+    /**
+     * A selection menu as Claude Code draws it, whatever the question says: the last line with a
+     * cursor (`❯ 2. …`) and the numbered items around it (1, 2, 3 … in order, at least two), with
+     * their wrapped or description lines indented deeper than the numbers and rules between items.
+     * The line just above the items is the question; a rule there instead means the cursor line is
+     * Claude's own input box (someone typing "1. …"), not a menu. Checkbox items (`[ ]`, `[✔]`)
+     * make a multi-select menu: a number toggles an item there instead of answering.
+     */
+    fun findSelectMenu(view: List<String>): Prompt? {
+        var ci = -1
+        var col = 0
+        for (i in view.indices.reversed()) {
+            val m = MENU_ITEM.find(view[i]) ?: continue
+            if (m.groups[1] == null) continue
+            ci = i; col = m.groups[2]!!.range.first; break
+        }
+        if (ci < 0) return null
+        fun inBlock(s: String): Boolean { val ind = indentOf(s); return ind < 0 || ind > col || MENU_ITEM.containsMatchIn(s) }
+        var top = ci
+        while (top > 0 && inBlock(view[top - 1])) top--
+        if (top == 0) return null
+        val qLine = view[top - 1]
+        if (MENU_RULE.containsMatchIn(qLine)) return null
+        var end = ci + 1
+        while (end < view.size) {
+            val s = view[end]
+            if (inBlock(s)) { end++; continue }
+            if (MENU_RULE.containsMatchIn(s)) {
+                var j = end + 1
+                while (j < view.size && indentOf(view[j]) < 0) j++
+                if (j < view.size && MENU_ITEM.containsMatchIn(view[j])) { end = j; continue }
+            }
+            break
+        }
+        val opts = ArrayList<Pair<String, String>>()
+        for (i in top until end) {
+            val m = MENU_ITEM.find(view[i]) ?: continue
+            opts.add(m.groupValues[2] to m.groupValues[3].replaceFirst(LABEL_TAIL, ""))
+        }
+        if (opts.size < 2 || opts.withIndex().any { (k, o) -> o.first != (k + 1).toString() }) return null
+        val q = jsTrim(jsTrim(qLine.replace(rx("[│┃|]"), "")).replaceFirst(BULLET, ""))
+        return Prompt(q, opts, multi = opts.any { CHECKBOX.containsMatchIn(it.second) })
+    }
+
+    /** The last question line in view followed by >= 2 numbered options, or null (the rules of the JavaScript reference). */
+    fun findQuestionPrompt(view: List<String>): Prompt? {
         var qi = -1
         for (i in view.indices.reversed()) if (QUESTION.containsMatchIn(view[i])) { qi = i; break }
         if (qi < 0) return null

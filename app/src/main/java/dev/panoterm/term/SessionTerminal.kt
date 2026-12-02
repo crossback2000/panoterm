@@ -47,6 +47,7 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             ui?.onPrompt(prompt)
         }
         override fun onTables(count: Int) { tables = count; ui?.onTables(count) }
+        override fun onBusy(busy: Boolean) { session.agentBusy = busy }
         override fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String) {
             selected = active
             ui?.onSelection(active, dragging, rect, kind, next)
