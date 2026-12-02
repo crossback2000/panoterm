@@ -66,18 +66,18 @@ fun TransferBar(session: TermSession, modifier: Modifier = Modifier) {
     val list by session.transfers.collectAsState()
     if (list.isEmpty()) return
     val ctx = LocalContext.current
-    Column(modifier.fillMaxWidth().background(Color(0xF01B1B22)).padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(modifier.fillMaxWidth().background(pano.panel.copy(alpha = 0.94f)).padding(horizontal = 12.dp, vertical = 4.dp)) {
         for (t in list) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (t.upload) "⬆ " else "⬇ ") + t.name,
-                    color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = pano.fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 val done = Formatter.formatShortFileSize(ctx, t.done)
                 Text(
                     if (t.total > 0) "$done / ${Formatter.formatShortFileSize(ctx, t.total)}" else done,
-                    color = Color(0xFF8A8A96), fontSize = 12.sp, maxLines = 1,
+                    color = pano.dim, fontSize = 12.sp, maxLines = 1,
                 )
                 TextButton(onClick = { session.cancelTransfer(t.id) }) { Text(stringResource(R.string.cancel)) }
             }

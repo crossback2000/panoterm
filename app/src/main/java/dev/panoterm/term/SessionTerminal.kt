@@ -83,7 +83,10 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
     private fun create(): TerminalView {
         val host = app.hosts.get(session.host.id) ?: session.host
         // Application context: the view outlives any one Activity.
-        return TerminalView(app).apply { bind(host.fontSize, host.fixedCols, callbacks) }
+        return TerminalView(app).apply {
+            bind(host.fontSize, host.fixedCols, callbacks)
+            setLightTheme(dev.panoterm.ui.isLightTheme(app.settings.current.theme, app))
+        }
     }
 
     fun destroy() {

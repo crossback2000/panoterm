@@ -450,4 +450,9 @@
     <string name="crash_body">It stopped unexpectedly last time. A bug report (you see it before it is sent) helps a lot in fixing it.</string>
     <string name="crash_report">Report</string>
     <string name="crash_dismiss">Not now</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="settings_theme_note">Applies to the app and the terminal. Programs already running keep the colors they picked; Claude Code has its own setting (/theme).</string>
 </resources>

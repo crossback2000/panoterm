@@ -72,6 +72,18 @@ fun SettingsScreen(
         ) {
             if (android.os.Build.VERSION.SDK_INT >= 33) LanguagePicker()
 
+            Section(stringResource(R.string.settings_theme))
+            Settings.ThemeMode.entries.forEach { t ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { app.settings.update { it.copy(theme = t) } },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = v.theme == t, onClick = { app.settings.update { it.copy(theme = t) } })
+                    Text(stringResource(t.label), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(stringResource(R.string.settings_theme_note), style = MaterialTheme.typography.bodySmall)
+
             Section(stringResource(R.string.settings_security))
             Toggle(
                 stringResource(R.string.settings_bio_app), if (biometricAvailable) stringResource(R.string.settings_bio_app_sub) else stringResource(R.string.settings_bio_unavailable),

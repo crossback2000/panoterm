@@ -15,7 +15,15 @@ class Settings(ctx: Context) {
         OFF(R.string.toggle_off),
     }
 
+    /** App and terminal colors. */
+    enum class ThemeMode(@androidx.annotation.StringRes val label: Int) {
+        SYSTEM(R.string.theme_system),
+        DARK(R.string.theme_dark),
+        LIGHT(R.string.theme_light),
+    }
+
     data class Values(
+        val theme: ThemeMode = ThemeMode.DARK,
         val biometricLock: Boolean = false,
         /** Ask for biometrics before opening a new SSH session (using a key). */
         val keyAuth: Boolean = false,
@@ -60,6 +68,7 @@ class Settings(ctx: Context) {
     val current: Values get() = _values.value
 
     private fun load() = Values(
+        theme = runCatching { ThemeMode.valueOf(prefs.getString("theme", null) ?: "") }.getOrDefault(ThemeMode.DARK),
         biometricLock = prefs.getBoolean("biometricLock", false),
         keyAuth = prefs.getBoolean("keyAuth", false),
         capsAsCtrl = prefs.getBoolean("capsAsCtrl", false),
@@ -105,6 +114,7 @@ class Settings(ctx: Context) {
     fun update(f: (Values) -> Values) {
         val v = f(_values.value)
         prefs.edit {
+            putString("theme", v.theme.name)
             putBoolean("biometricLock", v.biometricLock)
             putBoolean("keyAuth", v.keyAuth)
             putBoolean("capsAsCtrl", v.capsAsCtrl)

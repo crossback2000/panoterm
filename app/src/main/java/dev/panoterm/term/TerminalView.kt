@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -322,6 +323,15 @@ class TerminalView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    /** Dark or light colors (Settings → Theme); resets colors a program set. */
+    fun setLightTheme(light: Boolean) {
+        val s = if (light) dev.panoterm.term.vt.Theme.LIGHT else dev.panoterm.term.vt.Theme.DARK
+        if (term.theme.scheme === s) return
+        term.theme.use(s)
+        setBackgroundColor(0xFF000000.toInt() or term.theme.background)
+        invalidate()
+    }
+
     fun setFontSize(n: Int) {
         if (n == fontSize) return
         fontSize = n
@@ -447,7 +457,8 @@ class TerminalView(ctx: Context) : View(ctx) {
             drawBg = true
         }
         if (selected) {
-            bgC = if (inverse || bgMode != 0) blend(bgC, SELECTION_OPAQUE, 0x80 / 255f) else SELECTION_OPAQUE
+            val selC = theme.scheme.selection
+            bgC = if (inverse || bgMode != 0) blend(bgC, selC, 0x80 / 255f) else selC
             drawBg = true
             dim = false
         }
@@ -692,9 +703,9 @@ class TerminalView(ctx: Context) : View(ctx) {
         val cx = left + buf.x * cellW
         val cy = top + vr * cellH
         val w = Terminal.stringWidth(composing).coerceAtLeast(1) * cellW
-        fillPaint.color = 0xFF000000.toInt()
+        fillPaint.color = 0xFF000000.toInt() or term.theme.background
         c.drawRect(cx, cy, cx + w, cy + cellH, fillPaint)
-        textPaint.color = 0xFFFFFFFF.toInt(); textPaint.typeface = regular; textPaint.textSkewX = 0f
+        textPaint.color = 0xFF000000.toInt() or term.theme.foreground; textPaint.typeface = regular; textPaint.textSkewX = 0f
         c.drawText(composing, cx, cy + baseline, textPaint)
         linePaint.color = 0xFF80CBC4.toInt(); linePaint.strokeWidth = max(1f, density)
         c.drawLine(cx, cy + cellH - density, cx + w, cy + cellH - density, linePaint)
@@ -731,6 +742,47 @@ class TerminalView(ctx: Context) : View(ctx) {
                 term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (n > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
             }
         }
+    }
+
+    private var wheelAcc = 0f
+
+    /**
+     * Mouse wheel and touchpad scroll (hardware mouse), as desktop terminals do it:
+     * - normal screen: the scrollback moves [WHEEL_LINES] lines a notch;
+     * - alternate screen, mouse mode on (tmux "mouse on", vim): one wheel event a notch;
+     * - alternate screen, no mouse mode (less, man, git log): [WHEEL_LINES] ↑/↓ keys a notch, as
+     *   xterm's alternateScroll, VTE and WezTerm send, since that screen has no scrollback.
+     * No momentum: a notch moves a set amount (touchpad momentum comes from the system).
+     * Sideways scroll pans a fixed-width screen.
+     */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_SCROLL || !e.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) return super.onGenericMotionEvent(e)
+        val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+        val h = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+        if (v != 0f) {
+            stopFling(); setOffset(0f)
+            val (col, _, vr) = cellAt(e.x, e.y)
+            wheelCol = col; wheelRow = vr
+            val mouse = term.isAltBuffer && term.mouseEventsActive
+            val d = -v * (if (mouse) 1 else WHEEL_LINES)
+            if (wheelAcc * d < 0) wheelAcc = 0f // turned around: drop the other way's leftover
+            wheelAcc += d
+            val n = wheelAcc.toInt()
+            if (n != 0) {
+                wheelAcc -= n
+                if (term.isAltBuffer && !mouse) {
+                    val key = "\u001b" + (if (term.applicationCursorKeys) "O" else "[") + (if (n > 0) "B" else "A")
+                    cb?.onTermData(key.repeat(abs(n)).toByteArray())
+                } else scrollBy(n)
+            }
+        }
+        if (h != 0f && fixedCols > 0) {
+            scrollXPos += h * cellW * WHEEL_LINES
+            clampScrollX()
+            if (hasSelection()) placeHandlesAndExclusion()
+            invalidate()
+        }
+        return true
     }
 
     private fun afterViewScroll() {
@@ -1514,6 +1566,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     companion object {
         const val SCROLLBACK = 10000
+        private const val WHEEL_LINES = 3 // lines a wheel notch moves the scrollback
         private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
         private const val BLINK_MS = 600L
         private const val ANALYZE_DELAY_MS = 300L
@@ -1524,8 +1577,6 @@ class TerminalView(ctx: Context) : View(ctx) {
         private const val PARSE_CHUNK = 16384
         private const val EDGE_DP = 28f
         private const val HANDLE_COLOR = 0xFFD0BCFF.toInt()
-        /** xterm.js selection: white at 30 % over the black background. */
-        private const val SELECTION_OPAQUE = 0x4D4D4D
         private val LEVELS = listOf("word", "sentence", "paragraph", "block", "all")
         /** Attributes a run of text drawn in one call must share (font, decorations). */
         private const val STYLE_MASK_FG = Fg.BOLD or Fg.INVISIBLE or Fg.UNDERLINE or Fg.STRIKETHROUGH

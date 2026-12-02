@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -36,9 +37,14 @@
         android:usesCleartextTraffic="${cleartext}"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
-        <!-- configChanges: connecting/disconnecting the K380 or rotating must not recreate the Activity -->
+        <!-- configChanges: connecting/disconnecting the K380 or rotating must not recreate the Activity.
+             enableOnBackInvokedCallback=false: with predictive back (default from targetSdk 36) the
+             system takes KEYCODE_BACK before dispatchKeyEvent, so a keyboard's Esc sent as BACK
+             would leave the session instead of reaching the terminal (MainActivity.backAsEscape). -->
         <activity
             android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="false"
+            tools:ignore="UnusedAttribute"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale"
             android:exported="true"
             android:launchMode="singleTop"

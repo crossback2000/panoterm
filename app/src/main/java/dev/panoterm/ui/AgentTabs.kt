@@ -68,7 +68,7 @@ fun AgentTabs(sessions: List<TermSession>, current: TermSession, onSwitch: (Term
     val showWindows = windows.size > 1
     if (sessions.size < 2 && !showWindows) return
     Row(
-        Modifier.fillMaxWidth().height(32.dp).background(Color(0xFF101014))
+        Modifier.fillMaxWidth().height(32.dp).background(pano.bg)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -78,7 +78,7 @@ fun AgentTabs(sessions: List<TermSession>, current: TermSession, onSwitch: (Term
         }
         if (showWindows) {
             if (sessions.size > 1) {
-                Box(Modifier.width(1.dp).height(18.dp).background(Color(0xFF3A3A46)))
+                Box(Modifier.width(1.dp).height(18.dp).background(pano.grid))
             }
             windows.forEach { w -> WindowChip(w) { if (!w.active) current.selectTmuxWindow(w.index) } }
         }
@@ -102,8 +102,8 @@ private fun Chip(label: String, state: AgentState, selected: Boolean, onTap: () 
     val shape = RoundedCornerShape(12.dp)
     val bg = when {
         state == AgentState.WAITING -> Color(0x40FFB300)
-        selected -> Color(0xFF263238)
-        else -> Color(0xFF1B1B22)
+        selected -> pano.raised
+        else -> pano.panel
     }
     Row(
         Modifier.clip(shape).background(bg)
@@ -117,7 +117,7 @@ private fun Chip(label: String, state: AgentState, selected: Boolean, onTap: () 
         Spacer(Modifier.width(5.dp))
         Text(
             label + if (state == AgentState.WAITING) stringResource(R.string.agent_waiting_suffix) else "",
-            color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = pano.fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.widthIn(max = 150.dp),
         )
