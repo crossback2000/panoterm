@@ -27,8 +27,8 @@ android {
         minSdk = 31
         targetSdk = 37
         // -PvCode / -PvName only for local update testing.
-        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10500
-        versionName = (project.findProperty("vName") as String?) ?: "1.5.0"
+        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10501
+        versionName = (project.findProperty("vName") as String?) ?: "1.5.1"
         ndk {
             abiFilters += "arm64-v8a" // Galaxy S25 Ultra
             // -PwithX86 adds the emulator ABI to any build type (local testing only).
