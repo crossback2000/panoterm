@@ -1466,20 +1466,32 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
     }
 }
 
+/** A color scheme's defaults: what the terminal starts with and programs' color changes reset to. */
+internal class ColorScheme(val foreground: Int, val background: Int, val cursor: Int, val ansi: IntArray, val selection: Int)
+
 /** The colors programs can query and change (xterm.js ThemeService with PanoTerm's theme). */
 internal class Theme {
+    var scheme = DARK
+        private set
     var foreground = DEFAULT_FOREGROUND
     var background = DEFAULT_BACKGROUND
     var cursor = DEFAULT_CURSOR
     val ansi = DEFAULT_ANSI.copyOf()
 
+    /** Switches to [s]: every color, including ones a program changed, goes to its defaults. */
+    fun use(s: ColorScheme) {
+        scheme = s
+        foreground = s.foreground; background = s.background; cursor = s.cursor
+        s.ansi.copyInto(ansi)
+    }
+
     fun restore(slot: Int?) {
         when (slot) {
-            null -> DEFAULT_ANSI.copyInto(ansi)
-            FOREGROUND -> foreground = DEFAULT_FOREGROUND
-            BACKGROUND -> background = DEFAULT_BACKGROUND
-            CURSOR -> cursor = DEFAULT_CURSOR
-            else -> ansi[slot] = DEFAULT_ANSI[slot]
+            null -> scheme.ansi.copyInto(ansi)
+            FOREGROUND -> foreground = scheme.foreground
+            BACKGROUND -> background = scheme.background
+            CURSOR -> cursor = scheme.cursor
+            else -> ansi[slot] = scheme.ansi[slot]
         }
     }
 
@@ -1502,5 +1514,23 @@ internal class Theme {
             for (i in 0 until 216) c[16 + i] = (v[(i / 36) % 6] shl 16) or (v[(i / 6) % 6] shl 8) or v[i % 6]
             for (i in 0 until 24) { val g = 8 + i * 10; c[232 + i] = (g shl 16) or (g shl 8) or g }
         }
+
+        /** xterm.js's defaults; the selection is white at 30 % over black. */
+        val DARK = ColorScheme(DEFAULT_FOREGROUND, DEFAULT_BACKGROUND, DEFAULT_CURSOR, DEFAULT_ANSI, 0x4D4D4D)
+
+        /**
+         * Light: GitHub Light's terminal colors for the 16 (readable on white: yellow is dark
+         * amber, "white" is grey), the same 256-color cube and greys, VS Code Light+'s selection.
+         */
+        val LIGHT = ColorScheme(
+            0x1F2328, 0xFFFFFF, 0x1F2328,
+            DEFAULT_ANSI.copyOf().also {
+                intArrayOf(
+                    0x24292F, 0xCF222E, 0x116329, 0x4D2D00, 0x0969DA, 0x8250DF, 0x1B7C83, 0x6E7781,
+                    0x57606A, 0xA40E26, 0x1A7F37, 0x633C01, 0x218BFF, 0xA475F9, 0x3192AA, 0x8C959F,
+                ).copyInto(it)
+            },
+            0xADD6FF,
+        )
     }
 }

@@ -106,8 +106,14 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 ### 3.4 Input
 
 - The phone keyboard composes text exactly as in a normal text field, and only committed text is sent to the server. Samsung Keyboard, Gboard, Cheonjiin and Japanese input follow the same rules.
-- Bluetooth hardware keyboard shortcuts, CapsLock→Ctrl and volume key→Ctrl.
-- Mouse and touchpad wheel scroll the scrollback (3 lines a notch). Programs with mouse mode on, such as tmux `mouse on` or vim, receive the wheel events directly.
+- Bluetooth hardware keyboard shortcuts, CapsLock→Ctrl and volume key→Ctrl. The hardware Esc key always goes to the terminal and never leaves the session.
+- Mouse and touchpad wheel scroll the scrollback (3 lines a notch). Programs with mouse mode on, such as tmux `mouse on` or vim, receive the wheel events directly; full-screen programs without scrollback, such as `less`, `man` or `git log`, receive ↑/↓ keys.
+
+### 3.5 Theme
+
+- Settings → Theme: follow system, dark (default) or light. The app and the terminal change together.
+- The light terminal uses 16 colors tuned for a white background (based on GitHub Light). Programs that ask for the background color (OSC 11) get the current theme's.
+- Claude Code has its own color setting: match it with `/theme` inside Claude.
 - The on-screen key bar can be reordered and customized, with a description for each key in the editor.
 
 ---

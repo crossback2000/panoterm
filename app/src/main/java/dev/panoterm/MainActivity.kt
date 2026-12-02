@@ -33,6 +33,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,7 +55,11 @@ import dev.panoterm.term.KeyAuthPrompt
 import dev.panoterm.term.TermSession
 import dev.panoterm.term.Prompts
 import dev.panoterm.term.TerminalInputView
+import dev.panoterm.data.Settings
 import dev.panoterm.ui.HostEditScreen
+import dev.panoterm.ui.LocalPalette
+import dev.panoterm.ui.Palette
+import dev.panoterm.ui.pano
 import dev.panoterm.ui.HostKeyDialog
 import dev.panoterm.ui.HostListScreen
 import dev.panoterm.ui.KeysScreen
@@ -164,11 +171,23 @@ class MainActivity : FragmentActivity() {
         // A share is handled once, not again when the Activity is recreated.
         if (savedInstanceState == null) handleShare(intent)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val themeMode = App.instance.settings.values.collectAsState().value.theme
+            val light = when (themeMode) {
+                Settings.ThemeMode.LIGHT -> true
+                Settings.ThemeMode.DARK -> false
+                Settings.ThemeMode.SYSTEM -> !isSystemInDarkTheme()
+            }
+            LaunchedEffect(light) {
+                val bar = if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+            }
+            MaterialTheme(colorScheme = if (light) lightColorScheme() else darkColorScheme()) {
+              CompositionLocalProvider(LocalPalette provides if (light) Palette.Light else Palette.Dark) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
+                        .background(pano.screen)
                         // The keyboard is left out here: the terminal moves with the keyboard
                         // animation itself (TerminalScreen); other screens pad for it in AppRoot.
                         .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
@@ -182,6 +201,7 @@ class MainActivity : FragmentActivity() {
                     }
                     if (isLocked) LockScreen { authenticate() } else AppRoot(this@MainActivity)
                 }
+              }
             }
         }
     }
@@ -297,7 +317,8 @@ class MainActivity : FragmentActivity() {
      * GestureBackNavigation is a false positive: this isn't back handling (that goes through
      * BackHandler / OnBackPressedDispatcher). OnBackPressedCallback can't tell which device sent
      * BACK, so it can't keep keyboard Esc and the back gesture apart; the KeyEvent can.
-     * Hardware keyboard keys still arrive as KeyEvents with predictive back enabled.
+     * This needs predictive back off for the Activity (enableOnBackInvokedCallback="false" in
+     * the manifest): with it on, the system takes BACK before dispatchKeyEvent sees it.
      */
     @SuppressLint("GestureBackNavigation")
     private fun backAsEscape(e: KeyEvent): KeyEvent? {
@@ -320,7 +341,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("🔒 PanoTerm", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+        Text("🔒 PanoTerm", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineSmall)
         Button(onClick = onUnlock) { Text(stringResource(R.string.unlock)) }
     }
 }

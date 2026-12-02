@@ -97,6 +97,8 @@ Galaxy S25 Ultra와 Logitech K380 블루투스 키보드를 기준으로 검증�
 
 **검증 방식**: `tools/vt-reference`가 xterm.js 6.0.0으로 기준 상태를 만들고, `VtDifferentialTest`가 같은 입력에 대한 Kotlin 에뮬레이터의 결과를 셀 단위로 비교합니다. 입력은 고정 케이스, 실제 프로그램 녹화, 퍼징 스트림입니다. xterm.js가 자체 버퍼를 깨뜨리는 상태(스크롤백이 매우 작을 때 줄였다 늘리기 등)는 `invalid`로 표시하고 그 지점부터 비교하지 않으며, Kotlin 쪽은 그런 버퍼를 복구합니다.
 
+**색 테마**: 터미널 색은 `ColorScheme`(기본 전경·배경·커서, 256색, 선택 영역)으로 묶습니다. 다크는 xterm.js 기본값, 라이트는 GitHub Light의 16색에 같은 256색 큐브를 씁니다. 테마를 바꾸면 프로그램이 OSC로 바꾼 색도 새 테마의 기본값으로 돌아가고, OSC 10/11 질의와 OSC 110–112 초기화는 현재 테마를 기준으로 합니다. 앱 화면은 `Palette`(다크·라이트)를 CompositionLocal로 내려주고, 대화상자와 설정 화면은 Material 색 구성을 씁니다. 글자와 배경 조합은 테스트에서 WCAG AA 대비(4.5:1 이상)를 확인합니다.
+
 **라이브러리 선정**: Termux 터미널 라이브러리는 라이선스(GPLv3 저장소의 일부)가 불분명해 쓰지 않습니다.
 
 ---
@@ -131,11 +133,20 @@ PTY 열 수와 화면 글자 크기를 **분리**하는 것이 핵심입니다.
 - 하드웨어 키는 IME가 먼저 받고, IME가 넘긴 키는 Activity의 `dispatchKeyEvent`에서 Compose 포커스 처리보다 먼저 처리합니다. 그래서 Tab·방향키·Esc가 UI 포커스를 옮기지 않고 터미널로 갑니다.
 - xterm 시퀀스: Shift+Tab → `ESC [ Z`, Alt → ESC 접두, F1–F12, Home/End/PgUp/PgDn, Shift/Alt+Enter → `ESC CR`(줄바꿈).
 - CapsLock→Ctrl은 누르고 있는 동안만 적용하고, 포커스를 잃으면 해제해 Ctrl이 남지 않게 합니다.
+- 일부 키보드와 기기는 Esc를 BACK으로 보내거나, 처리되지 않은 Esc를 BACK으로 바꿉니다. 외부 하드웨어 키보드의 BACK은 터미널에서 Esc로 처리하고, 화면 제스처의 뒤로가기만 화면을 닫습니다. 예측형 뒤로가기가 켜져 있으면 시스템이 BACK을 `dispatchKeyEvent`보다 먼저 가져가므로, `MainActivity`는 `enableOnBackInvokedCallback="false"`로 둡니다.
 - 한/영 전환은 휴대폰 키보드가 맡습니다. 앱 내 한글 오토마타는 키보드가 하드웨어 한글을 못 칠 때만 켜는 선택 기능입니다(기본 꺼짐).
 
 ### 5.3 마우스
 
-- 휠과 터치패드 스크롤은 `onGenericMotionEvent`의 `ACTION_SCROLL`로 받습니다. 기본 화면에서는 한 칸에 스크롤백 3줄, 대체 화면에서 프로그램이 마우스 모드를 켰으면 한 칸에 휠 이벤트 하나를 보냅니다. 소수 단위 스크롤은 누적하고, 방향이 바뀌면 남은 양을 버립니다.
+- 휠과 터치패드 스크롤은 `onGenericMotionEvent`의 `ACTION_SCROLL`로 받습니다. 동작은 데스크톱 터미널(xterm `alternateScroll`, VTE, WezTerm)과 같습니다.
+
+| 화면 | 휠 한 칸 |
+|---|---|
+| 기본 화면 | 스크롤백 3줄 |
+| 대체 화면, 마우스 모드 켬 (tmux `mouse on`, vim) | 휠 이벤트 1개 |
+| 대체 화면, 마우스 모드 끔 (`less`, `man`) | ↑/↓ 키 3번 (커서 키 모드에 따라 `ESC [` 또는 `ESC O`) |
+
+- 소수 단위 스크롤은 누적하고, 방향이 바뀌면 남은 양을 버립니다. 휠에는 관성을 넣지 않습니다(터치패드 관성은 시스템이 만듭니다).
 - 가로 스크롤은 고정 열 폭 화면을 좌우로 옮깁니다.
 - 클릭과 드래그는 터치와 같은 경로로 처리합니다.
 

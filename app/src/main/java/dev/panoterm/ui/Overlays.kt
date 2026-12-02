@@ -1,5 +1,6 @@
 package dev.panoterm.ui
 
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.panoterm.str
@@ -57,9 +58,9 @@ import dev.panoterm.term.TermSession
 import dev.panoterm.term.TermTable
 import androidx.core.net.toUri
 
-private val Bg = Color(0xFF101014)
-private val Panel = Color(0xFF1B1B22)
-private val Grid = Color(0xFF3A3A46)
+private val Bg @Composable @ReadOnlyComposable get() = pano.bg
+private val Panel @Composable @ReadOnlyComposable get() = pano.panel
+private val Grid @Composable @ReadOnlyComposable get() = pano.grid
 
 /** D2Coding loaded from the app's assets (same font as the terminal). */
 @Composable
@@ -101,7 +102,7 @@ fun TableLens(tables: List<TermTable>, initialFont: Int, onClose: () -> Unit) {
             TextButton(onClick = onClose) { Text(stringResource(R.string.close_x)) }
             if (tables.isNotEmpty()) {
                 TextButton(onClick = { if (index > 0) index-- }, enabled = index > 0) { Text("◀") }
-                Text(stringResource(R.string.table_n_of, index + 1, tables.size), color = Color.White)
+                Text(stringResource(R.string.table_n_of, index + 1, tables.size), color = pano.fg)
                 TextButton(onClick = { if (index < tables.size - 1) index++ }, enabled = index < tables.size - 1) { Text("▶") }
             }
             Spacer(Modifier.weight(1f))
@@ -113,7 +114,7 @@ fun TableLens(tables: List<TermTable>, initialFont: Int, onClose: () -> Unit) {
         }
         if (tables.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.lens_none), color = Color.LightGray)
+                Text(stringResource(R.string.lens_none), color = pano.dim)
             }
             return@Column
         }
@@ -127,7 +128,7 @@ fun TableLens(tables: List<TermTable>, initialFont: Int, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp)) {
             t.rows.forEachIndexed { ri, row ->
                 val isHeader = t.header && ri == 0
-                val bg = if (isHeader) Color(0xFF263238) else if (ri % 2 == 0) Bg else Color(0xFF16161C)
+                val bg = if (isHeader) pano.raised else if (ri % 2 == 0) Bg else pano.rowAlt
                 Row(Modifier.background(bg)) {
                     // Frozen first column
                     LensCell(row.getOrElse(0) { "" }, widths[0], fs, font, isHeader || true)
@@ -143,7 +144,7 @@ fun TableLens(tables: List<TermTable>, initialFont: Int, onClose: () -> Unit) {
 @Composable
 private fun LensCell(text: String, w: androidx.compose.ui.unit.Dp, fs: Int, font: FontFamily, bold: Boolean) {
     Box(Modifier.width(w).border(0.5.dp, Grid).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        Text(text, color = Color.White, fontSize = fs.sp, lineHeight = (fs * 1.3f).sp, fontFamily = font, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(text, color = pano.fg, fontSize = fs.sp, lineHeight = (fs * 1.3f).sp, fontFamily = font, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -181,7 +182,7 @@ fun ReaderView(load: (lastOnly: Boolean, (String) -> Unit) -> Unit, initialFont:
         SelectionContainer(Modifier.fillMaxSize()) {
             Text(
                 text,
-                color = Color(0xFFE8E8E8),
+                color = pano.body,
                 fontSize = fs.sp,
                 lineHeight = (fs * 1.45f).sp,
                 fontFamily = font,
@@ -194,7 +195,7 @@ fun ReaderView(load: (lastOnly: Boolean, (String) -> Unit) -> Unit, initialFont:
 // ------------------------------------------------------------------ approval bar
 
 @Composable
-fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) {
+fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) = OnDarkBanner {
     Column(Modifier.fillMaxWidth().background(Color(0xFF1A237E)).padding(6.dp)) {
         Text(prompt.question, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -275,16 +276,16 @@ fun CommandPalette(items: List<dev.panoterm.data.Snippet>, onDismiss: () -> Unit
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     shown.forEach { s ->
                         Column(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 8.dp)) {
-                            Text(s.label, color = Color.White, fontSize = 16.sp)
+                            Text(s.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                             if (s.text != s.label || !s.submit) {
                                 Text(
                                     s.text.replace('\n', ' ') + if (s.submit) "" else stringResource(R.string.palette_no_enter),
-                                    color = Color.Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                     }
-                    if (shown.isEmpty()) Text(stringResource(R.string.palette_empty), color = Color.Gray)
+                    if (shown.isEmpty()) Text(stringResource(R.string.palette_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },

@@ -124,6 +124,8 @@ fun TerminalScreen(
     // The terminal belongs to the session and outlives this screen (see SessionTerminal).
     val terminal = remember(session.id) { app.sessions.terminal(session) }
     val termView = terminal.view
+    val lightTheme = !pano.dark
+    LaunchedEffect(termView, lightTheme) { termView.setLightTheme(lightTheme) }
     val toolbar = remember { TermToolbar() }
     val input = remember(session.id) { TerminalInputView(ctx) }
     val main = remember { Handler(Looper.getMainLooper()) }
@@ -417,11 +419,11 @@ fun TerminalScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(pano.screen)) {
         Column(Modifier.fillMaxSize()) {
             // ---------------- top bar
             Row(
-                Modifier.fillMaxWidth().background(Color(0xFF15151A)).height(40.dp),
+                Modifier.fillMaxWidth().background(pano.bar).height(40.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconText("←", onBack)
@@ -434,12 +436,12 @@ fun TerminalScreen(
                         }
                     )
                 )
-                if (hangulOn) Text(" " + stringResource(R.string.hangul_indicator), color = Color(0xFF64B5F6), fontSize = 13.sp)
+                if (hangulOn) Text(" " + stringResource(R.string.hangul_indicator), color = pano.link, fontSize = 13.sp)
                 // Title takes whatever is left; the action buttons always stay visible.
                 Box(Modifier.weight(1f)) {
                     Text(
                         " ${session.host.title}" + (session.label?.let { " · $it" } ?: "") + if (sessions.size > 1) " ▾" else "",
-                        color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = pano.fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(vertical = 8.dp).then(
                             if (sessions.size > 1) Modifier.clickableNoFocus { sessionMenu = true } else Modifier
                         ),
@@ -485,7 +487,7 @@ fun TerminalScreen(
 
             if (noTmux && !noTmuxDismissed) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { showTmux = false } // tmux keys would just type letters
-                Row(
+                OnDarkBanner { Row(
                     Modifier.fillMaxWidth().background(Color(0xFF4E3B00)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -495,11 +497,11 @@ fun TerminalScreen(
                     )
                     TextButton(onClick = { installTmuxAsk = true }) { Text(stringResource(R.string.tmux_install_short)) }
                     TextButton(onClick = { noTmuxDismissed = true }) { Text(stringResource(R.string.close)) }
-                }
+                } }
             }
 
             if (state == TermSession.State.CLOSED) {
-                Row(
+                OnDarkBanner { Row(
                     Modifier.fillMaxWidth().background(Color(0xFF3E2723)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -508,7 +510,7 @@ fun TerminalScreen(
                         color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2,
                     )
                     TextButton(onClick = { session.connect() }) { Text(stringResource(R.string.connect_now)) }
-                }
+                } }
             }
 
             // Terminal + key bar follow the soft keyboard: moved with its animation every
@@ -611,8 +613,8 @@ fun TerminalScreen(
             text = {
                 Column {
                     // The host is what decides where this goes; the link's on-screen text may say otherwise.
-                    Text(uri.host ?: url, color = Color.White, fontSize = 18.sp)
-                    Text(url, color = Color.Gray, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(uri.host ?: url, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp)
+                    Text(url, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }
             },
             confirmButton = { TextButton(onClick = { confirmUrl = null; openUrl(url) }) { Text(stringResource(R.string.open)) } },

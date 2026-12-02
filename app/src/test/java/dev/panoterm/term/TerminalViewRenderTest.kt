@@ -272,13 +272,60 @@ class TerminalViewRenderTest {
         wheel(v, -100f)
         assertEquals(bottom, v.term.buffer.ydisp)
 
+        // less / man / git log: alternate screen without mouse mode gets 3 arrow keys a notch.
+        v.write("\u001b[?1049h".toByteArray())
+        idle()
+        rec.sent.setLength(0)
+        wheel(v, -1f)
+        wheel(v, 1f)
+        assertEquals("\u001b[B".repeat(3) + "\u001b[A".repeat(3), rec.sent.toString())
+        v.write("\u001b[?1h".toByteArray()) // application cursor keys
+        idle()
+        rec.sent.setLength(0)
+        wheel(v, -1f)
+        assertEquals("\u001bOB".repeat(3), rec.sent.toString())
+
         // tmux "mouse on" / vim: alternate screen with SGR mouse reporting gets wheel events.
-        v.write("\u001b[?1049h\u001b[?1000h\u001b[?1006h".toByteArray())
+        v.write("\u001b[?1000h\u001b[?1006h".toByteArray())
         idle()
         rec.sent.setLength(0)
         wheel(v, 1f)
         wheel(v, -1f)
         val sent = rec.sent.toString()
         assertTrue(sent, Regex("^\u001b\\[<64;\\d+;\\d+M\u001b\\[<65;\\d+;\\d+M$").matches(sent))
+    }
+
+    @Test
+    fun lightThemeRendersAndReportsItsColors() {
+        val rec = Recorder()
+        val v = newView(1200, 900, rec = rec)
+        v.setTermFocused(true)
+        // A program changes the background (OSC 11); switching theme resets it to the theme's.
+        v.write("\u001b]11;#123456\u0007".toByteArray())
+        idle()
+        v.setLightTheme(true)
+        v.write("plain \u001b[31mred\u001b[33m yellow\u001b[0m\r\n$ ".toByteArray())
+        var b = render(v, "light")
+        assertEquals(Color.WHITE, b.getPixel(b.width - 3, b.height - 3))
+        assertTrue(pixelsIn(b, cellBox(v, 2, 1)) { it == Color.rgb(0x1f, 0x23, 0x28) } > 20) // dark block cursor
+        assertTrue(pixelsIn(b, cellBox(v, 7, 0)) { it == Color.rgb(0xcf, 0x22, 0x2e) } > 3) // red text
+        v.selectAllText()
+        b = render(v, "light-selection")
+        assertTrue(pixelsIn(b, cellBox(v, 20, 0)) { it == Color.rgb(0xad, 0xd6, 0xff) } > 20)
+        v.clearSelectionText()
+        // Programs that ask (OSC 10 / 11) learn the light colors, and a reset (OSC 111) keeps them.
+        rec.sent.setLength(0)
+        v.write("\u001b]10;?\u0007\u001b]11;?\u0007".toByteArray())
+        idle()
+        assertEquals("\u001b]10;rgb:1f1f/2323/2828\u001b\\\u001b]11;rgb:ffff/ffff/ffff\u001b\\", rec.sent.toString())
+        v.write("\u001b]11;#000000\u0007\u001b]111\u0007".toByteArray())
+        rec.sent.setLength(0)
+        v.write("\u001b]11;?\u0007".toByteArray())
+        idle()
+        assertEquals("\u001b]11;rgb:ffff/ffff/ffff\u001b\\", rec.sent.toString())
+        // And back to dark.
+        v.setLightTheme(false)
+        b = render(v, "dark-again")
+        assertEquals(Color.BLACK, b.getPixel(b.width - 3, b.height - 3))
     }
 }

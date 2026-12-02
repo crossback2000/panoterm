@@ -125,16 +125,16 @@ fun SearchBar(search: ScrollbackSearch, onClose: () -> Unit) {
     }
 
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF15151A)).height(44.dp).padding(start = 10.dp),
+        Modifier.fillMaxWidth().background(pano.bar).height(44.dp).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = Color.Gray, fontSize = 15.sp)
+            if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = pano.dim, fontSize = 15.sp)
             BasicTextField(
                 value = query,
                 onValueChange = { query = it.replace("\n", "") },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                textStyle = TextStyle(color = pano.fg, fontSize = 15.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { enter(shift = false) }),
@@ -157,7 +157,7 @@ fun SearchBar(search: ScrollbackSearch, onClose: () -> Unit) {
                     search.index >= 0 -> "${search.index + 1}/$n"
                     else -> pluralStringResource(R.plurals.count_lines, n, n)
                 },
-                color = if (n == 0) Color(0xFFFF8A80) else Color.LightGray, fontSize = 13.sp,
+                color = if (n == 0) pano.error else pano.dim, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }

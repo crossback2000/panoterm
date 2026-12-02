@@ -127,7 +127,7 @@ fun SuggestionBar(items: List<dev.panoterm.term.Suggestion>, onPick: (dev.panote
     val fire by rememberUpdatedState(onPick)
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF101014)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().background(pano.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { s ->
@@ -136,7 +136,7 @@ fun SuggestionBar(items: List<dev.panoterm.term.Suggestion>, onPick: (dev.panote
                 Modifier
                     .padding(horizontal = 3.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (pressed) Color(0xFF80CBC4) else Color(0xFF263238))
+                    .background(if (pressed) pano.accent else pano.raised)
                     .pointerInput(s) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -152,9 +152,9 @@ fun SuggestionBar(items: List<dev.panoterm.term.Suggestion>, onPick: (dev.panote
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.label, color = Color(0xFFE0F2F1), fontSize = 15.sp, maxLines = 1)
+                    Text(s.label, color = if (pressed) pano.raised else pano.chipFg, fontSize = 15.sp, maxLines = 1)
                     if (s.hint.isNotEmpty()) {
-                        Text("  " + s.hint, color = Color(0xFF80CBC4), fontSize = 12.sp, maxLines = 1)
+                        Text("  " + s.hint, color = if (pressed) pano.raised else pano.accent, fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }
@@ -193,7 +193,7 @@ fun KeyBar(
     altOn: Boolean,
     onKey: (BarKey) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF15151A)).padding(horizontal = 2.dp, vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().background(pano.bar).padding(horizontal = 2.dp, vertical = 2.dp)) {
         if (showTmux) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 TmuxKeys.forEach { KeyCap(it, active = false, onKey = onKey) }
@@ -228,7 +228,7 @@ private fun CursorPad(k: BarKey, onKey: (BarKey) -> Unit) {
             .height(42.dp)
             .widthIn(min = 72.dp)
             .clip(RoundedCornerShape(7.dp))
-            .background(if (pressed) Color(0xFF5A5A6A) else Color(0xFF263238))
+            .background(if (pressed) pano.keyPressed else pano.raised)
             .pointerInput(Unit) {
                 val step = 18.dp.toPx()
                 awaitEachGesture {
@@ -260,7 +260,7 @@ private fun CursorPad(k: BarKey, onKey: (BarKey) -> Unit) {
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(k.label, color = Color(0xFF80CBC4), fontSize = 14.sp, maxLines = 1)
+        Text(k.label, color = pano.accent, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -278,10 +278,10 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
     val repeat = (k as? BarKey.Code)?.repeat == true
 
     val bg = when {
-        pressed -> Color(0xFF5A5A6A)
+        pressed -> pano.keyPressed
         active -> Color(0xFF3D5AFE)
         accent -> Color(0xFF2E7D32)
-        else -> Color(0xFF2B2B33)
+        else -> pano.key
     }
     Box(
         Modifier
@@ -318,7 +318,7 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
     ) {
         Text(
             k.label,
-            color = Color.White,
+            color = if ((active || accent) && !pressed) Color.White else pano.fg,
             fontSize = if (wide) 16.sp else 15.sp,
             fontWeight = if (wide) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,

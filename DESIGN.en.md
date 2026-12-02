@@ -99,6 +99,8 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 
 **Verification**: `tools/vt-reference` produces reference states with xterm.js 6.0.0, and `VtDifferentialTest` compares the Kotlin emulator's result for the same input cell by cell. Inputs are fixed cases, recordings of real programs and fuzzed streams. States where xterm.js breaks its own buffer (shrinking then growing with very little scrollback, for example) are marked `invalid` and not compared from there on; the Kotlin side repairs such a buffer.
 
+**Color themes**: terminal colors are grouped in a `ColorScheme` (default foreground, background, cursor, 256 colors, selection). Dark is xterm.js's defaults; light uses GitHub Light's 16 colors with the same 256-color cube. Switching theme returns colors a program changed over OSC to the new theme's defaults, and OSC 10/11 queries and OSC 110–112 resets follow the current theme. App surfaces take a `Palette` (dark or light) from a CompositionLocal; dialogs and settings use Material's color scheme. Tests check every text/surface pair for WCAG AA contrast (4.5:1 or more).
+
 **Library choice**: the Termux terminal library is not used because its license (part of a GPLv3 repository) is unclear.
 
 ---
@@ -133,11 +135,20 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 - The IME sees hardware keys first; keys it passes on are handled in the Activity's `dispatchKeyEvent`, before Compose focus handling. Tab, arrows and Esc therefore reach the terminal instead of moving UI focus.
 - xterm sequences: Shift+Tab → `ESC [ Z`, Alt → ESC prefix, F1–F12, Home/End/PgUp/PgDn, Shift/Alt+Enter → `ESC CR` (new line).
 - CapsLock→Ctrl applies only while held and is released on focus loss, so Ctrl never sticks.
+- Some keyboards and devices send Esc as BACK, or turn an unhandled Esc into BACK. A BACK from an external hardware keyboard is Esc in the terminal; only the on-screen back gesture closes a screen. With predictive back on, the system takes BACK before `dispatchKeyEvent`, so `MainActivity` sets `enableOnBackInvokedCallback="false"`.
 - Korean/English switching is left to the phone keyboard. The in-app Hangul automaton is an optional fallback for keyboards that cannot type Korean from hardware keys (off by default).
 
 ### 5.3 Mouse
 
-- Wheel and touchpad scroll arrive as `ACTION_SCROLL` in `onGenericMotionEvent`. On the normal screen a notch moves the scrollback 3 lines; on the alternate screen, when the program has mouse mode on, a notch sends one wheel event. Fractional scroll accumulates, and the leftover is dropped when the direction turns.
+- Wheel and touchpad scroll arrive as `ACTION_SCROLL` in `onGenericMotionEvent`. The behavior matches desktop terminals (xterm `alternateScroll`, VTE, WezTerm).
+
+| Screen | One notch |
+|---|---|
+| Normal screen | 3 lines of scrollback |
+| Alternate screen, mouse mode on (tmux `mouse on`, vim) | 1 wheel event |
+| Alternate screen, mouse mode off (`less`, `man`) | 3 ↑/↓ keys (`ESC [` or `ESC O` per cursor key mode) |
+
+- Fractional scroll accumulates, and the leftover is dropped when the direction turns. The wheel has no momentum (touchpad momentum comes from the system).
 - Horizontal scroll pans a fixed-column screen.
 - Clicks and drags take the same path as touch.
 
