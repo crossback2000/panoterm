@@ -1092,7 +1092,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     // =====================================================================================
-    // Touch: kinetic scroll, horizontal pan, pinch zoom, long-press selection, handles, taps
+    // Touch: kinetic scroll, pinch zoom, long-press selection, handles, taps
     // =====================================================================================
 
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop

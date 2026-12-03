@@ -144,7 +144,6 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 | Alternate screen, mouse mode off (`less`, `man`) | 3 ↑/↓ keys (`ESC [` or `ESC O` per cursor key mode) |
 
 - Fractional scroll accumulates, and the leftover is dropped when the direction turns. The wheel has no momentum (touchpad momentum comes from the system).
-- Horizontal scroll pans a fixed-column screen.
 - Clicks and drags take the same path as touch.
 
 ### 5.4 On-screen key bar
