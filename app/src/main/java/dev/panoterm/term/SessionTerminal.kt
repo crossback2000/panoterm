@@ -20,7 +20,6 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         fun onFontSize(size: Int)
         fun onOpenUrl(url: String, confirm: Boolean)
         fun onPrompt(prompt: ApprovalPrompt?)
-        fun onTables(count: Int)
         fun onGesture(name: String)
         fun onSelectStart()
         fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String)
@@ -28,7 +27,6 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
     }
 
     private var prompt: ApprovalPrompt? = null
-    private var tables = 0
     private var selected = false
 
     private val callbacks = object : TerminalView.Callbacks {
@@ -46,7 +44,6 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             session.onPrompt(prompt)
             ui?.onPrompt(prompt)
         }
-        override fun onTables(count: Int) { tables = count; ui?.onTables(count) }
         override fun onBusy(busy: Boolean) { session.agentBusy = busy }
         override fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String) {
             selected = active
@@ -71,7 +68,6 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             field = value
             // A screen that (re)opens starts from the current state.
             value?.onPrompt(prompt)
-            value?.onTables(tables)
             if (selected) view.clearSelectionText()
             view.setTermFocused(value != null)
         }
@@ -84,7 +80,7 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         val host = app.hosts.get(session.host.id) ?: session.host
         // Application context: the view outlives any one Activity.
         return TerminalView(app).apply {
-            bind(host.fontSize, host.fixedCols, callbacks)
+            bind(host.fontSize, callbacks)
             setLightTheme(dev.panoterm.ui.isLightTheme(app.settings.current.theme, app))
         }
     }

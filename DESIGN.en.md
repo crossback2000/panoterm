@@ -20,11 +20,10 @@
 6. [Connection lifecycle](#6-connection-lifecycle)
 7. [Side channels and status detection](#7-side-channels-and-status-detection)
 8. [Data protection and security controls](#8-data-protection-and-security-controls)
-9. [Diagnostics](#9-diagnostics)
-10. [Localization](#10-localization)
-11. [Quality assurance](#11-quality-assurance)
-12. [Licensing principles](#12-licensing-principles)
-13. [Under consideration](#13-under-consideration)
+9. [Localization](#9-localization)
+10. [Quality assurance](#10-quality-assurance)
+11. [Licensing principles](#11-licensing-principles)
+12. [Under consideration](#12-under-consideration)
 
 ---
 
@@ -54,16 +53,14 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 
 ```
 ┌─ Kotlin + Jetpack Compose ──────────────────────────────────────┐
-│  ui/      screens, key bar, overlays (table lens, reader,       │
-│           choice buttons)                                       │
+│  ui/      screens, key bar, overlays (choice buttons, palette)  │
 │  term/    TermSession, input (InputCore · ImeMirror),           │
 │           autocomplete, output detection (OutputScanner ·       │
 │           AgentStatus)                                          │
 │  term/vt/ terminal emulator (Kotlin port of xterm.js 6.0.0)     │
-│  term/TerminalView  Canvas rendering, touch, selection, wide    │
+│  term/TerminalView  Canvas rendering, touch, selection, pinch   │
 │  data/    hosts, settings, key storage (Keystore), backup       │
 │  net/     Tailscale state, updates                              │
-│  diag/    activity log, crash log, bug reports                  │
 ├─────────────────────── JNI (gomobile bind) ─────────────────────┤
 │  Go core (core.aar)                                             │
 │   node.go     tsnet: Tailscale userspace node                   │
@@ -93,7 +90,7 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 |---|---|
 | `term/vt/` (`Terminal`, `Parser`, `Buffer`, `BufferLine`) | Kotlin port (MIT) of the xterm.js 6.0.0 core: parser, buffers, reflow, character sets. Screens are interpreted exactly as xterm.js does. |
 | `UnicodeTables.kt` | Generated from the Unicode 11 width tables of `@xterm/addon-unicode11` |
-| `TerminalView` | Canvas rendering, inertial scrolling, pinch zoom, selection handles and magnifier, horizontal pan in wide view |
+| `TerminalView` | Canvas rendering, inertial scrolling, pinch zoom, selection handles and magnifier |
 | `BoxDrawing.kt` | Draws box-drawing characters as shapes that fill the cell instead of font glyphs, so no gaps appear between cells |
 | `TermText.kt` | Link detection (port of `@xterm/addon-web-links`), input context extraction |
 
@@ -107,15 +104,12 @@ Verified on a Galaxy S25 Ultra with a Logitech K380 Bluetooth keyboard. Supporte
 
 ## 4. Handling wide output
 
-The key idea is **decoupling** the PTY column count from the on-screen font size.
+The PTY column count follows from the screen width and the font size. Wide output is read by making the font smaller or turning the phone to landscape, which fits more columns.
 
-1. **Wide view**: the server is told a fixed column count (120/160/200, per host), and the screen is drawn at a readable font size and panned sideways, following the cursor.
-2. **Pinch zoom is visual only**: it never changes the PTY size, so the agent's screen is not redrawn.
-3. **Table lens**: finds box-drawing tables (light, heavy, double, heavy header only) and Markdown tables (including short alignment rows) on screen and in scrollback. Tables broken by wrapping are restored and shown as native tables (frozen first column, horizontal scrolling). The logic lives in `term/PanoText.kt` as pure functions and is verified by a differential test against a JavaScript reference (`PanoTextDifferentialTest`) and unit tests.
-4. **Reader mode**: strips ANSI from the last answer and reflows it to the screen width, unfolding each table row into a list.
-5. **Find in output**: with tmux attached, the terminal buffer holds only the visible screen and the history is in tmux (alternate screen). Inside tmux, a side channel therefore runs tmux's copy-mode search (`search-backward-text`, `search-backward` before 3.2) so tmux scrolls and highlights itself. The query is sent as printf octal escapes so it cannot break shell quoting. Without tmux, the terminal buffer is searched by logical line, mapped to cell positions (including double-width characters), and the current match is shown with markers and decorations.
-6. **Server-side hint**: `MOBILE_TERM=1` is set on connect so agents can be told to answer in a mobile-friendly format.
-7. **Font**: D2Coding (OFL 1.1) is bundled, with exact CJK double width and box-drawing widths.
+1. **Pinch zoom**: while two fingers spread or pinch, only the picture is scaled; when they lift, the font size (5–32) is set. The column count that fits the screen is then recomputed and the PTY is resized, so programs redraw at the new width. On a hardware keyboard, Ctrl+Alt+= / − does the same. The font size is saved per host.
+2. **Find in output**: with tmux attached, the terminal buffer holds only the visible screen and the history is in tmux (alternate screen). Inside tmux, a side channel therefore runs tmux's copy-mode search (`search-backward-text`, `search-backward` before 3.2) so tmux scrolls and highlights itself. The query is sent as printf octal escapes so it cannot break shell quoting. Without tmux, the terminal buffer is searched by logical line, mapped to cell positions (including double-width characters), and the current match is shown with markers and decorations.
+3. **Server-side hint**: `MOBILE_TERM=1` is set on connect so agents can be told to answer in a mobile-friendly format.
+4. **Font**: D2Coding (OFL 1.1) is bundled, with exact CJK double width and box-drawing widths.
 
 ---
 
@@ -133,7 +127,7 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 ### 5.2 Hardware keyboard
 
 - The IME sees hardware keys first; keys it passes on are handled in the Activity's `dispatchKeyEvent`, before Compose focus handling. Tab, arrows and Esc therefore reach the terminal instead of moving UI focus.
-- If a hardware key arrives while the input view is not the IME's target (it lost focus), the input view takes focus back so the IME handles Hangul composition and language switching from the next key on (at most once a second, diagnostic log tag `ime`).
+- If a hardware key arrives while the input view is not the IME's target (it lost focus), the input view takes focus back so the IME handles Hangul composition and language switching from the next key on (at most once a second).
 - xterm sequences: Shift+Tab → `ESC [ Z`, Alt → ESC prefix, F1–F12, Home/End/PgUp/PgDn, Shift/Alt+Enter → `ESC CR` (new line).
 - CapsLock→Ctrl applies only while held and is released on focus loss, so Ctrl never sticks.
 - Some keyboards and devices send Esc as BACK, or turn an unhandled Esc into BACK. A BACK from an external hardware keyboard is Esc in the terminal; only the on-screen back gesture closes a screen. With predictive back on, the system takes BACK before `dispatchKeyEvent`, so `MainActivity` sets `enableOnBackInvokedCallback="false"`.
@@ -199,7 +193,6 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 | Hardware keys | EC P-256 in StrongBox (TEE if unavailable), non-exportable. Optionally biometric authentication on each use |
 | known_hosts | App-private storage. A changed key raises a warning and is replaced only on explicit user action |
 | Backup files | `PANOBAK2` format: PBKDF2-HMAC-SHA256 (600,000 iterations) → AES-256-GCM, with the magic value as AAD. Includes saved host passwords, excludes hardware keys |
-| Diagnostic log | Rotating log in app-private storage. Terminal screen contents and input are never recorded ([section 9](#9-diagnostics)) |
 
 ### 8.2 Security controls
 
@@ -214,20 +207,7 @@ The key idea is **decoupling** the PTY column count from the on-screen font size
 
 ---
 
-## 9. Diagnostics
-
-| Component | Role |
-|---|---|
-| `DiagLog` | Records connection, Tailscale, network, emulator error, notification and update events in a rotating log on the device (about 8 MB detailed, about 1 MB basic). |
-| Crash log | Saves the stack trace of an uncaught exception and asks on the next launch whether to report it. |
-| `Redact` | Masks server addresses, host and user names, tmux session names, tailnet names and IPs, email addresses, URLs, Tailscale keys and PEM blocks across the whole report. Saved hosts and tailnet device names become numbered aliases (`host1` and so on); everything else is found by pattern. What the preview shows is exactly what is sent. |
-| `BugReport` | Builds a GitHub issue link from environment details, app state and recent log lines. The link is kept within the length GitHub accepts; the full report is saved as a file to attach. |
-
-Terminal screen contents and typed commands are never recorded. The app never sends a report itself; the user reviews it and files it from their own account.
-
----
-
-## 10. Localization
+## 9. Localization
 
 - UI strings are Android resources: `res/values` is English (default) and `res/values-ko` is Korean.
 - Composables use `stringResource` / `LocalResources`; code outside composables (notifications, services, terminal messages) uses `str()`.
@@ -237,38 +217,38 @@ Terminal screen contents and typed commands are never recorded. The app never se
 
 ---
 
-## 11. Quality assurance
+## 10. Quality assurance
 
-### 11.1 Test layers
+### 10.1 Test layers
 
 | Layer | Tool | Scope |
 |---|---|---|
 | Go core | `go test` (in-process SSH server) | Connect, PTY, environment, window size, SFTP, streaming transfer, port forwarding, host key rejection, hardware key signing, keepalive tolerance and timeout |
-| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, redaction, bug report links, tmux script quoting, tmux search (run against real tmux when available) |
-| Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), table detection, reader and approval prompts (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
+| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, tmux script quoting, tmux search (run against real tmux when available) |
+| Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
 | Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including choice detection on captured real Claude Code permission and question screens (with colors) |
 | Static analysis | Android lint (`lintDebug`) | Fails on any error. Known false positives are suppressed in code with the reason next to them |
 | Manual | Real device | IME behavior (Samsung Keyboard, Gboard), K380, Tailscale sign-in, auto-update |
 
-### 11.2 Reference data
+### 10.2 Reference data
 
 Reference data for the differential tests (`app/src/test/resources/`) is generated in `tools/vt-reference` and checked in. The recorder refuses to save recordings that contain personal data. Fuzzed streams are not checked in but generated on demand; when one differs, `minimize.py` shrinks it to a minimal input.
 
-### 11.3 Change management
+### 10.3 Change management
 
 - Every change goes through a PR and is merged into `main` only after CI passes (Go tests, unit, differential and rendering tests, lint, debug build, commit email check).
 - Releases are created only from `vX.Y.Z` tags, and only APKs that pass signature and hash checks are published.
 
 ---
 
-## 12. Licensing principles
+## 11. Licensing principles
 
 - Only permissively licensed components (MIT, BSD, Apache-2.0, OFL) ship in the app. Licenses with source disclosure obligations such as the GPL are blocked by `scripts/gen-go-licenses.ps1`.
 - When adding a dependency, update `THIRD_PARTY_NOTICES.md` (and the English version), `app/src/main/assets/licenses/` and `LicensesScreen.kt` **in the same commit**.
 
 ---
 
-## 13. Under consideration
+## 12. Under consideration
 
 - Mosh (possible since tsnet supports UDP, but low priority)
 - A profile for DeX and external monitors

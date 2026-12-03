@@ -8,7 +8,6 @@ import android.os.Build
 import core.Core
 import core.Node
 import core.StatusListener
-import dev.panoterm.diag.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,24 +43,19 @@ class TailscaleManager(private val ctx: Context) {
 
     private val listener = object : StatusListener {
         override fun onStatus(state: String, authURL: String) {
-            if (state != _state.value) DiagLog.i("ts", "state $state${if (authURL.isNotBlank()) " (login needed)" else ""}")
             _state.value = state
             _authUrl.value = authURL.ifBlank { null }
             if (state == "Running") refreshPeers()
         }
 
         override fun onLog(line: String) {
-            // Release builds keep these out of logcat: login lines carry the auth URL.
-            // Login lines carry the auth URL; Redact hides URLs before a report leaves the device.
-            // "[ts]" lines are tailscaled's backend log: only with detailed logging (or debug builds).
-            if (line.startsWith("[ts] ")) DiagLog.d("ts") { line.removePrefix("[ts] ") } else DiagLog.i("ts", line)
             _lastLog.value = line
         }
     }
 
     fun start() {
         if (node != null) return
-        setDebugLogs(DiagLog.verbose)
+        Core.setDebugLogs(dev.panoterm.BuildConfig.DEBUG)
         pushNetworkInfo()
         registerNetworkCallback()
         _state.value = "Starting"
@@ -73,14 +67,10 @@ class TailscaleManager(private val ctx: Context) {
             } catch (e: Exception) {
                 node = null
                 _state.value = "Error"
-                DiagLog.e("ts", "start failed", e)
                 _lastLog.value = e.message ?: e.toString()
             }
         }
     }
-
-    /** tailscaled's verbose backend log: debug builds, or while detailed logging is on. */
-    fun setDebugLogs(on: Boolean) = Core.setDebugLogs(on || dev.panoterm.BuildConfig.DEBUG)
 
     fun refreshPeers() {
         scope.launch {
@@ -91,9 +81,7 @@ class TailscaleManager(private val ctx: Context) {
                     val o = arr.getJSONObject(it)
                     Peer(o.optString("name"), o.optString("dns"), o.optString("ip"), o.optString("os"), o.optBoolean("online"))
                 }
-                DiagLog.d("ts") { "peers ${_peers.value.size}, online ${_peers.value.count { it.online }}" }
             } catch (e: Exception) {
-                DiagLog.w("ts", "peers: ${e.message}")
                 _lastLog.value = e.message ?: e.toString()
             }
         }
@@ -102,7 +90,6 @@ class TailscaleManager(private val ctx: Context) {
     fun logout() {
         scope.launch {
             try {
-                DiagLog.i("ts", "logout")
                 node?.logout()
                 _peers.value = emptyList()
             } catch (e: Exception) {
@@ -168,24 +155,11 @@ class TailscaleManager(private val ctx: Context) {
         Core.setInterfaces(sb.toString())
 
         val active = cm.getLinkProperties(cm.activeNetwork)
-        DiagLog.d("net") { "interfaces ${ifs.values.filter { it.flags.contains('u') }.joinToString { "${it.name}(${it.addrs.size})" }}, default ${active?.interfaceName ?: "none"}" }
         Core.setDefaultRouteInterface(active?.interfaceName ?: "")
         val dns = active?.dnsServers?.mapNotNull { it.hostAddress?.substringBefore('%') }.orEmpty()
         Core.setDNSServers(dns.joinToString(","))
     }
 
-    /** "wifi", "cellular", ... and whether it is metered (no names or addresses). */
-    private fun describe(cm: ConnectivityManager, n: Network): String {
-        val c = cm.getNetworkCapabilities(n) ?: return "?"
-        val t = listOf(
-            android.net.NetworkCapabilities.TRANSPORT_WIFI to "wifi",
-            android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "cellular",
-            android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "ethernet",
-            android.net.NetworkCapabilities.TRANSPORT_VPN to "vpn",
-        ).filter { c.hasTransport(it.first) }.joinToString("+") { it.second }.ifEmpty { "other" }
-        val metered = !c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-        return if (metered) "$t, metered" else t
-    }
 
     private fun registerNetworkCallback() {
         if (callbackRegistered) return
@@ -193,13 +167,11 @@ class TailscaleManager(private val ctx: Context) {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                DiagLog.i("net", "network available: ${describe(cm, network)}")
                 pushNetworkInfo()
                 onNetworkAvailable?.invoke()
             }
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = pushNetworkInfo()
             override fun onLost(network: Network) {
-                DiagLog.i("net", "network lost")
                 pushNetworkInfo()
             }
         })

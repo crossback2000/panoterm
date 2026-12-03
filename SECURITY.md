@@ -19,7 +19,7 @@
 
 제보에 다음 내용을 넣어 주시면 확인이 빨라집니다.
 
-- 영향받는 버전 (앱의 설정 → 정보, 또는 버그 보고서의 환경 정보)
+- 영향받는 버전 (앱의 설정 화면에 표시)
 - 재현 절차와 필요한 조건 (서버 설정, 네트워크 구성 등)
 - 예상되는 영향 (예: 키 유출, 인증 우회, 원격 코드 실행)
 - 가능하면 개념 증명(PoC)
@@ -59,7 +59,7 @@ PanoTerm은 오픈 소스 프로젝트입니다. 최선을 다해 처리하지�
 
 Including the following helps us confirm it quickly:
 
-- Affected version (Settings → About in the app, or the environment section of a bug report)
+- Affected version (shown in the app's Settings)
 - Steps to reproduce and required conditions (server configuration, network setup, …)
 - Expected impact (e.g. key disclosure, authentication bypass, remote code execution)
 - A proof of concept, if possible
