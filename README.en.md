@@ -25,13 +25,12 @@
 7. [Recommended server configuration](#7-recommended-server-configuration)
 8. [Keyboard and shortcuts](#8-keyboard-and-shortcuts)
 9. [Update policy](#9-update-policy)
-10. [Diagnostics and bug reports](#10-diagnostics-and-bug-reports)
-11. [Developer guide](#11-developer-guide)
-12. [CI/CD and release management](#12-cicd-and-release-management)
-13. [Project layout](#13-project-layout)
-14. [Known limitations](#14-known-limitations)
-15. [Support policy](#15-support-policy)
-16. [License and trademarks](#16-license-and-trademarks)
+10. [Developer guide](#10-developer-guide)
+11. [CI/CD and release management](#11-cicd-and-release-management)
+12. [Project layout](#12-project-layout)
+13. [Known limitations](#13-known-limitations)
+14. [Support policy](#14-support-policy)
+15. [License and trademarks](#15-license-and-trademarks)
 
 ---
 
@@ -43,7 +42,7 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 
 | Area | What it provides |
 |---|---|
-| **Readability** | Wide view, table lens and reader mode show 120–200 column output on a phone without broken lines |
+| **Readability** | Pinch zoom sets the font size and column count; the bundled D2Coding font keeps tables with Korean text aligned |
 | **Connectivity** | Built-in Tailscale (no VPN slot used), automatic tmux attach, keepalive and automatic reconnect |
 | **Agent operations** | Choice buttons, activity tabs, work finished notifications, replies from notifications, prompt composer, autocomplete |
 | **Security** | Keys kept in Android Keystore / StrongBox, host key verification (TOFU), signature- and hash-verified updates |
@@ -66,13 +65,11 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 
 ## 3. Features
 
-### 3.1 Reading wide output
+### 3.1 Readability
 
 | Feature | Description |
 |---|---|
-| **Wide view** (`↔`) | Tells the server the terminal is 120, 160 or 200 columns wide, draws it at a readable font size and lets you pan sideways. Tables and aligned output never wrap. |
-| **Table lens** (`▦`) | Finds box-drawing tables (light, heavy, double lines) and Markdown tables on screen and in scrollback, and shows them as native tables with a frozen first column, horizontal scrolling and Markdown copy. |
-| **Reader mode** (`📖`) | Shows the agent's last answer in large type, with each table row unfolded into a `▸ field: value` list. |
+| **Font size** | Pinch to change the font size between 5 and 32; the number of columns that fit the screen changes with it. The size is saved per host. Wide tables and command output fit more columns in landscape. |
 | **Find in output** (`🔍`) | Searches past output and jumps to each match (▲ previous, ▼ next). Inside tmux it searches tmux's whole history with tmux's copy-mode search. All-lowercase queries are case-insensitive. |
 | **Built-in D2Coding font** | Korean characters are exactly two columns wide, so tables mixing Korean and Latin text stay aligned. |
 | **Native terminal** | A terminal emulator written in Kotlin draws the screen directly with Canvas. Screens are interpreted exactly as xterm.js 6.0.0 does, and the display keeps up with heavy output. Box-drawing characters are drawn as shapes rather than font glyphs, so lines join without gaps. Pixel-smooth inertial scrolling. |
@@ -125,7 +122,6 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 │ Android app (Kotlin, Jetpack Compose)                         │
 │  ├─ UI · key input (ImeMirror) · notifications · fg service   │
 │  ├─ Terminal: Kotlin emulator (xterm.js 6 port) + Canvas      │
-│  ├─ Diagnostics: activity log · crash log · redaction         │
 │  └─ Key storage: Android Keystore (StrongBox / TEE)           │
 │                    ↕ JNI (gomobile bind)                      │
 │ Go core (core.aar)                                            │
@@ -215,9 +211,6 @@ Based on the Logitech K380. On the K380, Fn+Esc locks Fn so F1–F12 work direct
 | Ctrl+Backspace | Delete word |
 | Shift+Space | Switch input language (follows the phone keyboard's setting) |
 | Ctrl+Shift+V / C | Paste / copy |
-| Ctrl+Shift+F | Table lens |
-| Ctrl+Shift+R | Reader mode |
-| Ctrl+Shift+W | Toggle wide view |
 | Ctrl+Shift+P | Command palette |
 | Ctrl+Shift+K | Prompt composer (Ctrl+Enter sends from the composer) |
 | Ctrl+Shift+E | File browser (Ctrl+S saves while editing) |
@@ -241,25 +234,9 @@ Without a hardware keyboard, use the on-screen key bar. The default set is Tab, 
 
 ---
 
-## 10. Diagnostics and bug reports
+## 10. Developer guide
 
-**Settings → Report a bug**, or **⋮ → Report a bug** in the terminal, opens a GitHub issue form filled with environment details and the recent activity log. Everything that will be sent is shown first, and the issue is filed from your own GitHub account. The app itself sends nothing anywhere.
-
-| Item | Details |
-|---|---|
-| Detailed log (on by default) | Connects, disconnects and reconnects, Tailscale state and internal log, network changes, terminal emulator errors, notifications, updates, errors and details. Kept on the device in a rotating log of about 8 MB |
-| Basic log | With the detailed log off, only state changes and errors are kept, up to about 1 MB |
-| Crashes | The stack trace is saved and the app asks on next launch whether to report it |
-| Redacted | Server addresses, host and user names, tmux session names, tailnet names and IP addresses, email addresses, URLs, Tailscale keys, private keys |
-| Never recorded | Terminal screen contents, typed commands |
-| Attachments | The full report is saved to `Download/PanoTerm` and the screenshot to `Pictures/PanoTerm`; the issue's attachment field names both files |
-| Screenshot | Opened from the terminal, the report captures the screen at that moment. Screen contents are not redacted, so review it in the preview and remove it if needed |
-
----
-
-## 11. Developer guide
-
-### 11.1 Build environment
+### 10.1 Build environment
 
 | Tool | Version |
 |---|---|
@@ -271,7 +248,7 @@ Without a hardware keyboard, use the on-screen key bar. The default set is Tab, 
 | Go | as in `core/go.mod` (currently 1.27.4) |
 | Node.js | only to regenerate emulator reference data (`tools/vt-reference`) |
 
-### 11.2 Build
+### 10.2 Build
 
 ```bash
 bash scripts/build-core.sh        # Go core → app/libs/core.aar (Windows: scripts/build-core.ps1)
@@ -288,7 +265,7 @@ keyAlias=panoterm
 keyPassword=...
 ```
 
-### 11.3 Testing and quality
+### 10.3 Testing and quality
 
 ```bash
 cd core && go test ./...                  # Go core: connect, keepalive, SFTP, forwarding against a test SSH server
@@ -297,26 +274,26 @@ cd core && go test ./...                  # Go core: connect, keepalive, SFTP, f
 
 | Kind | Scope |
 |---|---|
-| Unit tests | Input (IME), key encoding, output detection, agent status, choice and working detection (captured real Claude Code screens), autocomplete, backup encryption, redaction, tmux commands and more |
-| Differential tests | The terminal emulator (`VtDifferentialTest`), table detection (`PanoTextDifferentialTest`) and link detection (`TermTextDifferentialTest`) are compared cell by cell with a JavaScript reference built on xterm.js 6.0.0, on fixed cases, recordings of real programs and fuzzed input |
+| Unit tests | Input (IME), key encoding, output detection, agent status, choice and working detection (captured real Claude Code screens), autocomplete, backup encryption, tmux commands and more |
+| Differential tests | The terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`) and link detection (`TermTextDifferentialTest`) are compared cell by cell with a JavaScript reference built on xterm.js 6.0.0, on fixed cases, recordings of real programs and fuzzed input |
 | Rendering tests | `TerminalView` is drawn with Android's graphics stack under Robolectric and checked |
 | Static analysis | Android lint. Any lint error fails CI (e.g. an API newer than minSdk) |
 
 Reference data for the differential tests is generated with [`tools/vt-reference`](tools/vt-reference/README.md). When you change emulator behavior, regenerate it and review the differences.
 
-### 11.4 Localization
+### 10.4 Localization
 
 UI strings live in `app/src/main/res/values/strings.xml` (English, default) and `values-ko/strings.xml` (Korean). Add a language with `values-<language code>/strings.xml`; the per-app language list for Android 13 or later is generated at build time.
 
-### 11.5 Third-party assets
+### 10.5 Third-party assets
 
 D2Coding and the license texts are checked in. To change them run `scripts/fetch-assets.ps1`; when Go dependencies change, run `scripts/gen-go-licenses.ps1`. Follow the rules in [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md#5-rules-for-adding-dependencies) when adding a dependency.
 
 ---
 
-## 12. CI/CD and release management
+## 11. CI/CD and release management
 
-### 12.1 Pipelines
+### 11.1 Pipelines
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
@@ -324,25 +301,25 @@ D2Coding and the license texts are checked in. To change them run `scripts/fetch
 | `CI` / emails | push to `main`, every PR | Checks that every new commit's author and committer email is a GitHub noreply address |
 | `Release` | `vX.Y.Z` tag | Signed APK build, signing certificate check, SHA-256, GitHub release |
 
-### 12.2 Versioning
+### 11.2 Versioning
 
 - Versions follow `MAJOR.MINOR.PATCH`. Structural changes and major features bump MINOR; fixes and small improvements bump PATCH.
 - Only final releases are published, with no release candidates.
 - Changes for each version are published with its GitHub release.
 
-### 12.3 Release procedure
+### 11.3 Release procedure
 
 1. Open a PR from a feature branch and merge it into `main` once CI passes.
 2. Write `release-notes/vX.Y.Z.md`, bump the version in `app/build.gradle.kts` and commit.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z` → the `Release` workflow publishes the APK, and installed apps pick it up through auto-update.
 
-### 12.4 Signing key management
+### 11.4 Signing key management
 
 The signing key is not in the repository; it exists only in encrypted Actions secrets (`PANOTERM_KEYSTORE_B64`, `PANOTERM_STORE_PASSWORD`, `PANOTERM_KEY_ALIAS`, `PANOTERM_KEY_PASSWORD`). The release workflow fails if the APK's signing certificate differs from `EXPECTED_CERT_SHA256` (a changed signature would stop existing installs from updating). To distribute a fork, register your own key in secrets and change this value.
 
 ---
 
-## 13. Project layout
+## 12. Project layout
 
 ```
 core/                    Go core (gomobile → app/libs/core.aar)
@@ -359,7 +336,6 @@ app/src/main/
     ui/                  screens (hosts, terminal, file browser, settings, …)
     data/                settings, hosts, key storage, backup
     net/                 Tailscale state, updates
-    diag/                activity log, crash log, bug reports (redaction)
   res/values*/           UI strings (English default, Korean)
   assets/fonts/          D2Coding
   assets/licenses/       open source license texts
@@ -373,7 +349,7 @@ release-notes/           release notes (published by the Release workflow)
 
 ---
 
-## 14. Known limitations
+## 13. Known limitations
 
 - Devices below Android 12 and 32-bit devices are not supported. Release APKs contain arm64 only.
 - The Android NDK ships only for x86_64 hosts, so APKs cannot be built on ARM Linux (CI builds them).
@@ -383,12 +359,12 @@ release-notes/           release notes (published by the Release workflow)
 
 ---
 
-## 15. Support policy
+## 14. Support policy
 
 | Item | Policy |
 |---|---|
 | Supported version | The latest release. Fixes ship only in new releases and are not backported. |
-| Bug reports | The in-app bug report or [GitHub Issues](../../issues) |
+| Bug reports | [GitHub Issues](../../issues) |
 | Security vulnerabilities | The private reporting process in [SECURITY.md](SECURITY.md) |
 | Feature requests | [GitHub Issues](../../issues) |
 
@@ -396,7 +372,7 @@ PanoTerm is an open source project with no guarantee (SLA) of response time or a
 
 ---
 
-## 16. License and trademarks
+## 15. License and trademarks
 
 PanoTerm's source code is released under the [MIT License](LICENSE). Bundled third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and in the app under **Settings → Open source licenses**.
 

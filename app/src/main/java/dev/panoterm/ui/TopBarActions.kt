@@ -28,9 +28,6 @@ data class TopAction(val id: String, val icon: String, val label: String)
 
 /** Every action that can be placed in the top bar (order here = order in the editor). */
 val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
-    TopAction("width", "↔", str(R.string.top_width)),
-    TopAction("lens", "▦", str(R.string.top_lens)),
-    TopAction("reader", "📖", str(R.string.top_reader)),
     TopAction("search", "🔍", str(R.string.top_search)),
     TopAction("compose", "✎", str(R.string.top_compose)),
     TopAction("palette", "⚡", str(R.string.top_palette)),
@@ -39,18 +36,17 @@ val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
     TopAction("files", "📁", str(R.string.top_files)),
     TopAction("ports", "⇄", str(R.string.top_ports)),
     TopAction("paste", "📋", str(R.string.key_paste)),
-    TopAction("fontUp", "A+", str(R.string.top_fontUp)),
-    TopAction("fontDown", "A−", str(R.string.top_fontDown)),
     TopAction("tmux", "⊞", str(R.string.top_tmux)),
     TopAction("keyboard", "⌨", str(R.string.top_keyboard)),
     TopAction("close", "✕", str(R.string.top_close)),
 )
 
-val DEFAULT_TOP_IDS = listOf("width", "lens", "files", "compose", "palette")
+val DEFAULT_TOP_IDS = listOf("files", "compose", "palette")
 
 fun topActionsFor(ids: List<String>): List<TopAction> {
     val byId = ALL_TOP_ACTIONS.associateBy { it.id }
-    return ids.ifEmpty { DEFAULT_TOP_IDS }.distinct().mapNotNull { byId[it] }
+    // Ids of actions that no longer exist are dropped; nothing left means the defaults.
+    return ids.distinct().mapNotNull { byId[it] }.ifEmpty { DEFAULT_TOP_IDS.mapNotNull { byId[it] } }
 }
 
 /** Choose and order the top bar icons. Whatever isn't shown stays in the ⋮ menu. */

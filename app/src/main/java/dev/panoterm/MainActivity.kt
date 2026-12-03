@@ -77,8 +77,6 @@ sealed interface Screen {
     data object Snippets : Screen
     data class EditHost(val id: String?, val prefill: Host? = null) : Screen
     data class Terminal(val sessionId: String) : Screen
-    /** [back]: where ← returns (settings, or the terminal it was opened from). */
-    data class BugReport(val back: Screen = Settings, val screenshot: Boolean = false) : Screen
 }
 
 class MainActivity : FragmentActivity() {
@@ -245,7 +243,6 @@ class MainActivity : FragmentActivity() {
         }
         val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         if (uris.isEmpty() && text.isNullOrBlank()) return
-        dev.panoterm.diag.DiagLog.i("share", "received ${uris.size} file(s)${if (text != null) " + text" else ""}")
         pendingShare.value = Incoming(uris, text)
     }
     private fun handleIntent(i: Intent?) {
@@ -385,16 +382,9 @@ private fun AppRoot(activity: MainActivity) {
     BackHandler(enabled = screen != Screen.Hosts) {
         screen = when (val s = screen) {
             Screen.Licenses, Screen.KeyBarEditor, Screen.Snippets -> Screen.Settings
-            is Screen.BugReport -> s.back
             else -> Screen.Hosts
         }
     }
-    // The app died last time: offer a report once (the crash stays saved until sent or dismissed).
-    var crashOffer by remember { mutableStateOf(dev.panoterm.diag.DiagLog.pendingCrash() != null) }
-    if (crashOffer) dev.panoterm.ui.CrashDialog(
-        onReport = { crashOffer = false; screen = Screen.BugReport(Screen.Hosts) },
-        onDismiss = { crashOffer = false; dev.panoterm.diag.DiagLog.clearCrash() },
-    )
 
     Box(if (screen is Screen.Terminal) Modifier.fillMaxSize() else Modifier.fillMaxSize().imePadding()) {
     when (val s = screen) {
@@ -413,10 +403,8 @@ private fun AppRoot(activity: MainActivity) {
             onLicenses = { screen = Screen.Licenses },
             onKeyBar = { screen = Screen.KeyBarEditor },
             onSnippets = { screen = Screen.Snippets },
-            onBugReport = { screen = Screen.BugReport() },
             onBack = { screen = Screen.Hosts },
         )
-        is Screen.BugReport -> dev.panoterm.ui.BugReportScreen(app, s.screenshot) { screen = s.back }
         Screen.Licenses -> LicensesScreen(onBack = { screen = Screen.Settings })
         Screen.KeyBarEditor -> dev.panoterm.ui.KeyBarEditorScreen(app) { screen = Screen.Settings }
         Screen.Snippets -> dev.panoterm.ui.SnippetsEditorScreen(app) { screen = Screen.Settings }
@@ -431,10 +419,6 @@ private fun AppRoot(activity: MainActivity) {
                     app = app, session = session, activity = activity,
                     onBack = { screen = Screen.Hosts },
                     onSwitch = { screen = Screen.Terminal(it.id) },
-                    // Capture the terminal as it is now, for the report.
-                    onBugReport = {
-                        dev.panoterm.diag.Attachments.captureScreen(activity) { ok -> screen = Screen.BugReport(s, screenshot = ok) }
-                    },
                 )
             }
         }

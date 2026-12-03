@@ -1,9 +1,8 @@
 package dev.panoterm.term
 
 /**
- * Text analysis over terminal lines: table extraction (table lens), reader cards, approval
- * prompt detection, Claude Code input box / message / paragraph / sentence selection, and
- * scrollback search matching. Pure functions over strings (no terminal, no Android).
+ * Text analysis over terminal lines: approval prompt detection, Claude Code input box /
+ * message / paragraph / sentence selection, and scrollback search matching. Pure functions over strings (no terminal, no Android).
  *
  * Ported from the former WebView renderer's tables.js; the differential test
  * (PanoTextDifferentialTest) checks it against that JavaScript on recorded screens and random
@@ -11,7 +10,6 @@ package dev.panoterm.term
  * (wider than Java's), [jsTrim] is String.prototype.trim, `$` is the end of input.
  */
 object PanoText {
-    data class Table(val header: Boolean, val rows: List<List<String>>)
     /** A choice prompt: question, numbered options, and whether the options are checkboxes ([multi]). */
     data class Prompt(val q: String, val opts: List<Pair<String, String>>, val multi: Boolean = false)
     data class RowRange(val start: Int, val end: Int, val text: String)
@@ -42,141 +40,6 @@ object PanoText {
     fun jsTrimEnd(s: String): String { var b = s.length; while (b > 0 && isJsSpace(s[b - 1])) b--; return s.substring(0, b) }
 
     private fun rx(p: String) = Regex(p)
-
-    // ---------- tables ----------
-
-    private val VBAR = rx("[│┃║]")
-    private val BORDER_CHARS = rx("^[─-╿+|:\\- ]+\\z")
-    private val BORDER_RUN = rx("[─━═╌╍┄┅┈┉\\-]{3,}")
-    private val MD_BORDER = rx("^\\|($SP*:?-+:?$SP*\\|)+\\z")
-
-    fun isBorder(s: String): Boolean {
-        val t = jsTrim(s)
-        if (t.length <= 2) return false
-        if (BORDER_CHARS.containsMatchIn(t) && BORDER_RUN.containsMatchIn(t)) return true
-        return MD_BORDER.containsMatchIn(t)
-    }
-
-    private fun isBoxRow(s: String) = VBAR.containsMatchIn(s) && !isBorder(s)
-    private fun isMdRow(s: String): Boolean { val t = jsTrim(s); return t.length > 2 && t[0] == '|' && t[t.length - 1] == '|' && !isBorder(s) }
-    private fun isTableLine(s: String) = isBorder(s) || isBoxRow(s) || isMdRow(s)
-
-    fun cells(s: String): List<String> {
-        var t = jsTrim(s)
-        if (VBAR.containsMatchIn(t)) {
-            t = t.replaceFirst(rx("^[│┃║]"), "").replaceFirst(rx("[│┃║]\\z"), "")
-            return jsSplit(t, VBAR).map { jsTrim(it) }
-        }
-        t = t.replaceFirst(rx("^\\|"), "").replaceFirst(rx("\\|\\z"), "")
-        return t.split('|').map { jsTrim(it) }
-    }
-
-    /** String.prototype.split with a regex (no captures): keeps empty leading / trailing pieces. */
-    private fun jsSplit(s: String, r: Regex): List<String> = s.split(r)
-
-    fun parseBlock(lines: List<String>): Table? =
-        parseBlockRaw(lines)?.let { (header, rows) -> Table(header, rows.map { r -> r.map { it ?: "" } }) }
-
-    /**
-     * Rows of the table; null marks a hole: JavaScript wrote a later row line's cell past the
-     * end of the first line's cells, leaving the ones in between unset (the reader skips them).
-     */
-    private fun parseBlockRaw(lines: List<String>): Pair<Boolean, List<List<String?>>>? {
-        val n = lines.size
-        var first = 0
-        var last = n - 1
-        while (first <= last && isBorder(lines[first])) first++
-        while (last >= first && isBorder(lines[last])) last--
-        if (first > last) return null
-        var innerBorders = 0
-        for (i in first..last) if (isBorder(lines[i])) innerBorders++
-        val rows = ArrayList<MutableList<String?>>()
-        var header = false
-        if (innerBorders > 1) {
-            var group: MutableList<String?>? = null
-            for (i in first..last) {
-                if (isBorder(lines[i])) { if (group != null) rows.add(group); group = null; continue }
-                val c = cells(lines[i])
-                if (group == null) group = c.toMutableList()
-                else c.forEachIndexed { k, v ->
-                    if (v.isNotEmpty()) {
-                        while (group.size <= k) group.add(null)
-                        val cur = group[k]
-                        group[k] = if (!cur.isNullOrEmpty()) "$cur $v" else v
-                    }
-                }
-            }
-            if (group != null) rows.add(group)
-            header = true
-        } else {
-            for (i in first..last) {
-                if (isBorder(lines[i])) { if (rows.size == 1) header = true; continue }
-                rows.add(cells(lines[i]).toMutableList())
-            }
-        }
-        if (rows.size < 2) return null
-        val width = rows.maxOf { it.size }
-        if (width < 2) return null
-        rows.forEach { r -> while (r.size < width) r.add("") }
-        return header to rows
-    }
-
-    fun findTables(lines: List<String>): List<Table> {
-        val tables = ArrayList<Table>()
-        val block = ArrayList<String>()
-        fun flush() {
-            if (block.size >= 3) parseBlock(block)?.let { tables.add(it) }
-            block.clear()
-        }
-        for (s in lines) if (isTableLine(s)) block.add(s) else flush()
-        flush()
-        return tables
-    }
-
-    fun tablesToCards(lines: List<String>): List<String> {
-        val out = ArrayList<String>()
-        val block = ArrayList<String>()
-        fun flush() {
-            val t = if (block.size >= 3) parseBlockRaw(block) else null
-            if (t == null) { out.addAll(block); block.clear(); return }
-            val (header, rows) = t
-            val head = if (header) rows[0] else null
-            val body = if (header) rows.drop(1) else rows
-            for (r in body) {
-                r.forEachIndexed { i, cell ->
-                    if (cell == null) return@forEachIndexed // forEach skips holes
-                    val label = if (head != null && !head.getOrNull(i).isNullOrEmpty()) head[i] + ": " else ""
-                    out.add((if (i == 0) "▸ " else "   ") + label + cell)
-                }
-                out.add("")
-            }
-            block.clear()
-        }
-        for (s in lines) {
-            if (isTableLine(s)) block.add(s)
-            else { if (block.isNotEmpty()) flush(); out.add(s) }
-        }
-        if (block.isNotEmpty()) flush()
-        return out
-    }
-
-    // ---------- reader ----------
-
-    private val MSG_MARK_LINE = rx("^$SP*[⏺●]$SP")
-
-    /** mode "last": from Claude's last response marker (⏺/●) to the end; otherwise the last 400 lines. */
-    fun readerText(logical: List<String>, mode: String): String {
-        val lines = logical.map { jsTrimEnd(it) }
-        var start = maxOf(0, lines.size - 400)
-        if (mode == "last") {
-            for (i in lines.indices.reversed()) {
-                if (MSG_MARK_LINE.containsMatchIn(lines[i])) { start = i; break }
-            }
-        }
-        var end = lines.size
-        while (end > start && jsTrim(lines[end - 1]).isEmpty()) end--
-        return tablesToCards(lines.subList(start, end)).joinToString("\n")
-    }
 
     // ---------- approval prompt ----------
 

@@ -2,7 +2,6 @@ package dev.panoterm.term
 
 import dev.panoterm.str
 import dev.panoterm.R
-import dev.panoterm.diag.DiagLog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Handler
@@ -95,8 +94,6 @@ class TermSession(
     enum class State { IDLE, CONNECTING, CONNECTED, CLOSED }
 
     val id: String = UUID.randomUUID().toString()
-    /** This session in the diagnostic log (never the host's address). */
-    private val log = "ssh/" + DiagLog.tag(id)
 
     @Volatile var host: Host = host0
         private set
@@ -149,7 +146,6 @@ class TermSession(
     private val done = DoneDetector()
     /** Claude Code's spinner is on screen (set by the session's terminal). */
     @Volatile var agentBusy = false
-    @Volatile private var connectedAt = 0L
 
     private val scanner = OutputScanner(
         onBell = {
@@ -209,10 +205,9 @@ class TermSession(
 
     private fun notifyUser(title: String, body: String) {
         val now = System.currentTimeMillis()
-        if (now - lastNotify < 4000) { DiagLog.d(log) { "notification skipped: too soon" }; return }
+        if (now - lastNotify < 4000) return
         // Only when the user is not already looking at this session.
-        if (looking()) { DiagLog.d(log) { "notification skipped: session on screen" }; return }
-        DiagLog.i(log, "notification${if (prompt != null) " with ${prompt?.options?.size} choices" else ""}")
+        if (looking()) return
         lastNotify = now
         lastNote = title to body
         Notifier.agent(app, id, title, body, prompt, actions = app.settings.current.notifyActions)
@@ -226,7 +221,6 @@ class TermSession(
     fun onPrompt(p: ApprovalPrompt?) {
         val old = prompt
         prompt = p
-        if (p?.key != old?.key) DiagLog.d(log) { if (p == null) "approval prompt gone" else "approval prompt: ${p.options.size} choices" }
         if (p?.key == old?.key || !app.settings.current.notifyActions || looking()) return
         val showing = Notifier.isShowing(app, id)
         when {
@@ -285,8 +279,6 @@ class TermSession(
         _message.value = null
         val gen = ++generation
         val h = host
-        val started = System.currentTimeMillis()
-        DiagLog.i(log, "connecting (attempt ${attempt + 1}, ${if (h.useTailnet) "tailnet" else "direct"}, ${if (h.usePassword) "password" else "key"}${if (h.tmux) ", tmux" else ""}${label?.let { ", extra" } ?: ""}, ts=${app.tailscale.state.value})")
         note(str(R.string.note_connecting, "${h.user}@${h.address}:${h.port}"))
         thread(name = "ssh-connect") {
             var pem: ByteArray? = null
@@ -322,8 +314,6 @@ class TermSession(
                 }
                 if (gen != generation) { s.close(); return@thread }
                 go = s
-                DiagLog.i(log, "connected in ${System.currentTimeMillis() - started} ms")
-                connectedAt = System.currentTimeMillis()
                 wantConnected = true
                 attempt = 0
                 _forwards.value = emptyList()
@@ -333,7 +323,6 @@ class TermSession(
             } catch (e: Exception) {
                 if (gen == generation) {
                     val msg = e.message ?: e.toString()
-                    DiagLog.w(log, "connect failed after ${System.currentTimeMillis() - started} ms: ${e.javaClass.simpleName}: $msg")
                     _message.value = msg
                     _state.value = State.CLOSED
                     note(str(R.string.note_connect_failed, msg))
@@ -350,7 +339,6 @@ class TermSession(
 
     /** User-initiated disconnect: no auto-reconnect. */
     fun disconnect() {
-        if (_state.value != State.CLOSED || reconnectTask != null) DiagLog.i(log, "disconnect by user")
         wantConnected = false
         cancelReconnect()
         generation++
@@ -364,7 +352,6 @@ class TermSession(
     /** Network came back: retry right away instead of waiting for the backoff. */
     fun onNetworkAvailable() {
         if (_state.value == State.CLOSED && wantConnected && host.autoReconnect) {
-            DiagLog.i(log, "network back: reconnecting now")
             main.post { connect() }
         }
     }
@@ -375,9 +362,8 @@ class TermSession(
 
     private fun maybeScheduleReconnect() {
         if (!wantConnected || !host.autoReconnect) return
-        if (attempt >= 30) { DiagLog.w(log, "reconnect: gave up after $attempt attempts"); note(str(R.string.note_reconnect_gave_up)); return }
+        if (attempt >= 30) { note(str(R.string.note_reconnect_gave_up)); return }
         val delaySec = minOf(30, 1 shl minOf(attempt, 5))
-        DiagLog.i(log, "reconnect in ${delaySec}s (attempt ${attempt + 1})")
         attempt++
         main.post {
             cancelReconnect()
@@ -515,8 +501,6 @@ class TermSession(
 
         override fun onClosed(reason: String) {
             if (gen != generation) return
-            val up = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else -1
-            DiagLog.w(log, "closed after ${up}s: $reason (network ${if (app.tailscale.isRunning) "ts up" else "ts ${app.tailscale.state.value}"})")
             go = null
             _forwards.value = emptyList()
             _message.value = reason
@@ -540,7 +524,6 @@ class TermSession(
             } finally {
                 Prompts.hostKey.compareAndSet(p, null)
             }
-            DiagLog.i(log, "host key ${if (p.changed) "CHANGED" else "new"} ($keyType): ${if (ok) "accepted" else "rejected"}")
             if (ok) app.knownHosts.save(hostPort, keyType, keyBase64)
             return ok
         }
@@ -634,7 +617,6 @@ class TermSession(
                 }
             })
             t.finish()
-            r.exceptionOrNull()?.takeIf { it !is TransferCancelled }?.let { DiagLog.w(log, "upload failed: ${it.message}") }
             main.post { done(r) }
         }
     }
@@ -668,7 +650,6 @@ class TermSession(
             t.finish()
             if (r.isFailure) {
                 runCatching(discard)
-                r.exceptionOrNull()?.takeIf { it !is TransferCancelled }?.let { DiagLog.w(log, "download failed: ${it.message}") }
             }
             main.post { done(r) }
         }
@@ -681,7 +662,6 @@ class TermSession(
                 val local = s.forwardLocal(remoteHost, remotePort.toLong()).toInt()
                 PortForward(remoteHost, remotePort, local).also { _forwards.value = _forwards.value + it }
             }
-            DiagLog.i(log, "port forward $remotePort: ${r.fold({ "ok" }, { "failed: ${it.message}" })}")
             main.post { done(r) }
         }
     }
@@ -728,10 +708,7 @@ class TermSession(
             agentBusy -> AgentState.WORKING
             else -> AgentState.IDLE
         }
-        if (done.update(claude, now)) {
-            DiagLog.i(log, "work finished")
-            if (app.settings.current.notifyOnDone) notifyUser(host.title, str(R.string.notify_done))
-        }
+        if (done.update(claude, now) && app.settings.current.notifyOnDone) notifyUser(host.title, str(R.string.notify_done))
 
         // Nobody sees the tabs while the app is in the background: no polling then.
         val name = tmuxName()
@@ -750,7 +727,6 @@ class TermSession(
         if (out == null) {
             // Keep the last picture through a hiccup, drop it when the server stops answering.
             if (++pollFailures >= 3) _windows.value = emptyList()
-            if (pollFailures == 3) DiagLog.w(log, "tmux status: no answer 3 times")
             return
         }
         pollFailures = 0
@@ -771,10 +747,10 @@ class TermSession(
     // ---- files (SFTP browser) ----
 
     /** Blocking; call off the main thread. JSON listing of [dir] ("" = home). */
-    fun listDir(dir: String): String = sftp("list") { it.listDir(dir) }
+    fun listDir(dir: String): String = sftp { it.listDir(dir) }
 
     /** Blocking; call off the main thread. */
-    fun readFile(path: String, maxBytes: Long): core.FileData = sftp("read") { it.readFile(path, maxBytes) }
+    fun readFile(path: String, maxBytes: Long): core.FileData = sftp { it.readFile(path, maxBytes) }
 
     /**
      * Blocking; call off the main thread. Returns the new modification time. Throws with a
@@ -782,18 +758,10 @@ class TermSession(
      * it was read ([expectModTime] <= 0 skips that check).
      */
     fun writeFile(path: String, data: ByteArray, expectModTime: Long, expectSize: Long): Long =
-        sftp("write ${data.size} bytes") { it.writeFile(path, data, expectModTime, expectSize) }
+        sftp { it.writeFile(path, data, expectModTime, expectSize) }
 
-    /** Runs a file browser call, logging failures (the error, never the path's contents). */
-    private inline fun <T> sftp(what: String, f: (Session) -> T): T {
-        val s = go ?: throw IllegalStateException(str(R.string.err_not_connected))
-        try {
-            return f(s)
-        } catch (e: Exception) {
-            if (e.message?.contains(CONFLICT) != true) DiagLog.w(log, "file $what failed: ${e.message}")
-            throw e
-        }
-    }
+    /** Runs a file browser call on the connected session. */
+    private inline fun <T> sftp(f: (Session) -> T): T = f(go ?: throw IllegalStateException(str(R.string.err_not_connected)))
 
     /** Blocking. The folder the shell (tmux pane) is in, or null. */
     fun currentDir(): String? {

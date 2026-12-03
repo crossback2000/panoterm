@@ -79,7 +79,6 @@ class TerminalInputView(ctx: Context) : View(ctx) {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastReclaim < 1000) return false
         lastReclaim = now
-        dev.panoterm.diag.DiagLog.w("ime", "hardware key without keyboard field (focused=$focused), taking it back")
         if (focused) imm.restartInput(this) else requestFocus()
         return true
     }

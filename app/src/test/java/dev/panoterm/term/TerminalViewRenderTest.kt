@@ -34,7 +34,6 @@ class TerminalViewRenderTest {
     private class Recorder : TerminalView.Callbacks {
         var ready = false
         val sent = StringBuilder()
-        var tables = -1
         var prompt: ApprovalPrompt? = null
         override fun onReady(cols: Int, rows: Int) { ready = true }
         override fun onResize(cols: Int, rows: Int) {}
@@ -44,7 +43,6 @@ class TerminalViewRenderTest {
         override fun onFontSize(size: Int) {}
         override fun onOpenUrl(url: String, confirm: Boolean) {}
         override fun onPrompt(prompt: ApprovalPrompt?) { this.prompt = prompt }
-        override fun onTables(count: Int) { tables = count }
         override fun onGesture(name: String) {}
         override fun onSelectStart() {}
         override fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String) {}
@@ -53,7 +51,7 @@ class TerminalViewRenderTest {
 
     private fun newView(w: Int, h: Int, font: Int = 14, rec: Recorder = Recorder()): TerminalView {
         val v = TerminalView(RuntimeEnvironment.getApplication())
-        v.bind(font, 0, rec)
+        v.bind(font, rec)
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, w, h)
         idle()
@@ -176,7 +174,7 @@ class TerminalViewRenderTest {
     }
 
     @Test
-    fun repliesTablesAndPromptReachTheCallbacks() {
+    fun repliesAndPromptReachTheCallbacks() {
         val rec = Recorder()
         val v = newView(1200, 900, rec = rec)
         v.write("\u001b[6n\u001b]11;?\u0007".toByteArray())
@@ -184,11 +182,7 @@ class TerminalViewRenderTest {
         idle()
         assertTrue(rec.ready)
         assertTrue(rec.sent.toString(), rec.sent.startsWith("\u001b[1;1R\u001b]11;rgb:0000/0000/0000\u001b\\"))
-        assertEquals(1, rec.tables)
         assertEquals(listOf("1" to "Yes", "2" to "No"), rec.prompt?.options)
-        var tables: List<TermTable>? = null
-        v.tables { tables = it }
-        assertEquals(listOf(listOf("a", "b"), listOf("1", "2")), tables!![0].rows)
     }
 
     /** A real Claude Code (2.1.334) permission prompt, captured from tmux with its colors. */
@@ -241,6 +235,18 @@ class TerminalViewRenderTest {
         }
     }
 
+    /** The smallest font (pinch zoom's lower bound) fits 120-column output on a 360 dp portrait phone and still draws. */
+    @Test
+    fun smallestFontFitsWideOutput() {
+        val v = newView(1080, 1800, font = TerminalView.FONT_MIN)
+        println("portrait 1080 px at font ${TerminalView.FONT_MIN}: ${v.term.cols} columns")
+        assertTrue("${v.term.cols} columns", v.term.cols >= 120)
+        v.write("\u001b[31mred text at the smallest size\u001b[0m".toByteArray())
+        val b = render(v, "smallest-font")
+        val row = cellBox(v, 0, 0).apply { right = cellBox(v, 9, 0).right }
+        assertTrue(pixelsIn(b, row) { Color.red(it) > 150 && Color.green(it) < 80 } > 10)
+    }
+
     @Test
     fun floodOfOutputIsParsedInSlicesAndCompletely() {
         val v = newView(1200, 900)
@@ -251,9 +257,9 @@ class TerminalViewRenderTest {
         v.write(bytes)
         idle()
         val ms = (System.nanoTime() - t0) / 1_000_000
-        var last = ""
         v.inputLine { }
-        v.readerText(false) { last = it }
+        val text = TermText(v.term)
+        val last = text.logicalLines(text.length - 5, text.length).joinToString("\n")
         assertTrue(last.trimEnd().endsWith("line 19999 한글 green"))
         println("flood: ${bytes.size / 1024} KB parsed in $ms ms (JVM, including test looper)")
     }

@@ -64,15 +64,13 @@ import dev.panoterm.App
 import dev.panoterm.MainActivity
 import dev.panoterm.term.ApprovalPrompt
 import dev.panoterm.term.TermSession
-import dev.panoterm.term.TermTable
 import dev.panoterm.term.TerminalInputView
+import dev.panoterm.term.TerminalView
 import dev.panoterm.term.SessionTerminal
 import androidx.core.net.toUri
 
 /** Column presets for the wide viewport (0 = fit to screen). */
-private val WIDTHS = listOf(0, 120, 160, 200)
 
-private enum class Overlay { NONE, LENS, READER }
 
 @Composable
 fun TerminalScreen(
@@ -81,7 +79,6 @@ fun TerminalScreen(
     activity: MainActivity,
     onBack: () -> Unit,
     onSwitch: (TermSession) -> Unit,
-    onBugReport: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
@@ -96,15 +93,11 @@ fun TerminalScreen(
     val settings by app.settings.values.collectAsState()
 
     var fontSize by remember(session.id) { mutableIntStateOf(app.hosts.get(session.host.id)?.fontSize ?: session.host.fontSize) }
-    var fixedCols by remember(session.id) { mutableIntStateOf(app.hosts.get(session.host.id)?.fixedCols ?: 0) }
     var ctrlOn by remember { mutableStateOf(false) }
     var altOn by remember { mutableStateOf(false) }
     /** In-app Hangul mode for hardware keys (Settings.appHangul). */
     var hangulOn by remember { mutableStateOf(false) }
     var showTmux by remember(session.id) { mutableStateOf(session.host.tmux) }
-    var overlay by remember { mutableStateOf(Overlay.NONE) }
-    var lensTables by remember { mutableStateOf<List<TermTable>>(emptyList()) }
-    var tableCount by remember { mutableIntStateOf(0) }
     var prompt by remember { mutableStateOf<ApprovalPrompt?>(null) }
     var portsOpen by remember { mutableStateOf(false) }
     var confirmUrl by remember { mutableStateOf<String?>(null) }
@@ -148,18 +141,11 @@ fun TerminalScreen(
     }
 
     fun changeFont(delta: Int) {
-        fontSize = (fontSize + delta).coerceIn(8, 32)
+        fontSize = (fontSize + delta).coerceIn(TerminalView.FONT_MIN, TerminalView.FONT_MAX)
         termView.setFontSize(fontSize)
         persist { it.copy(fontSize = fontSize) }
     }
 
-    fun cycleWidth() {
-        val i = WIDTHS.indexOf(fixedCols).let { if (it < 0) 0 else it }
-        fixedCols = WIDTHS[(i + 1) % WIDTHS.size]
-        termView.setFixedCols(fixedCols)
-        persist { it.copy(fixedCols = fixedCols) }
-        Toast.makeText(ctx, if (fixedCols == 0) res.getString(R.string.width_fit) else res.getString(R.string.width_wide, fixedCols), Toast.LENGTH_SHORT).show()
-    }
 
     fun paste() {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
@@ -189,8 +175,6 @@ fun TerminalScreen(
         val d = ctx.getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return false
         return d.hasMimeType("text/*")
     }
-
-    fun openLens() = termView.tables { lensTables = it; overlay = Overlay.LENS }
 
     var topBarEdit by remember { mutableStateOf(false) }
 
@@ -258,9 +242,6 @@ fun TerminalScreen(
 
     fun runTopAction(id: String) {
         when (id) {
-            "width" -> cycleWidth()
-            "lens" -> openLens()
-            "reader" -> overlay = Overlay.READER
             "palette" -> paletteOpen = true
             "compose" -> composerOpen = true
             "image" -> imagePickerLaunch()
@@ -269,8 +250,6 @@ fun TerminalScreen(
             "files" -> filesOpen = true
             "search" -> if (searchOpen) closeSearch() else searchOpen = true
             "paste" -> paste()
-            "fontUp" -> changeFont(+1)
-            "fontDown" -> changeFont(-1)
             "tmux" -> showTmux = !showTmux
             "keyboard" -> input.showKeyboard()
             "close" -> { app.sessions.close(session); onBack() }
@@ -284,9 +263,6 @@ fun TerminalScreen(
         return when {
             cs && e.keyCode == KeyEvent.KEYCODE_V -> { paste(); true }
             cs && e.keyCode == KeyEvent.KEYCODE_C -> { copySelection(); true }
-            cs && e.keyCode == KeyEvent.KEYCODE_F -> { openLens(); true }
-            cs && e.keyCode == KeyEvent.KEYCODE_R -> { overlay = Overlay.READER; true }
-            cs && e.keyCode == KeyEvent.KEYCODE_W -> { cycleWidth(); true }
             cs && e.keyCode == KeyEvent.KEYCODE_P -> { paletteOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_K -> { composerOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_E -> { filesOpen = true; true }
@@ -297,7 +273,6 @@ fun TerminalScreen(
             e.isCtrlPressed && e.keyCode == KeyEvent.KEYCODE_TAB -> {
                 app.sessions.next(session, if (e.isShiftPressed) -1 else 1)?.let(onSwitch); true
             }
-            e.keyCode == KeyEvent.KEYCODE_ESCAPE && overlay != Overlay.NONE -> { overlay = Overlay.NONE; true }
             else -> false
         }
     }
@@ -306,7 +281,6 @@ fun TerminalScreen(
         input.onBytes = { b ->
             session.send(b)
             completer.onUserInput(b)
-            if (fixedCols > 0) main.post { termView.followCursor() }
         }
         input.appCursor = { session.appCursor }
         input.onShortcut = ::shortcut
@@ -327,7 +301,6 @@ fun TerminalScreen(
             }
             override fun onOpenUrl(url: String, confirm: Boolean) { if (confirm) confirmUrl = url else openUrl(url) }
             override fun onPrompt(p: ApprovalPrompt?) { prompt = p }
-            override fun onTables(count: Int) { tableCount = count }
             override fun onSelectStart() {
                 toolbar.hide()
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -460,7 +433,6 @@ fun TerminalScreen(
                 Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     pinned.forEach { a ->
                         val label = when (a.id) {
-                            "width" -> if (fixedCols == 0) "↔" else "↔$fixedCols"
                             "tmux" -> if (showTmux) "⊟" else "⊞"
                             else -> a.icon
                         }
@@ -477,7 +449,6 @@ fun TerminalScreen(
                                 MenuItem("${a.icon}  $label") { runTopAction(a.id) }
                             }
                             MenuItem("✎  " + stringResource(R.string.topbar_edit)) { topBarEdit = true }
-                            MenuItem("🐞  " + stringResource(R.string.bug_report_menu)) { onBugReport() }
                         }
                     }
                 }
@@ -533,9 +504,6 @@ fun TerminalScreen(
                 )
                 // Invisible focus holder for keyboard input.
                 AndroidView(factory = { input }, modifier = Modifier.size(1.dp))
-                if (tableCount > 0 && overlay == Overlay.NONE && !hasSelection) {
-                    Box(Modifier.align(Alignment.TopEnd)) { TablesChip(tableCount) { openLens() } }
-                }
                 // The approval bar is drawn over the terminal instead of taking layout height:
                 // resizing the terminal makes Claude Code repaint its whole screen. The page
                 // shifts its rows up by this height so the input line stays visible.
@@ -580,15 +548,6 @@ fun TerminalScreen(
             }
             }
             }
-        }
-
-        when (overlay) {
-            Overlay.LENS -> TableLens(lensTables, fontSize) { overlay = Overlay.NONE }
-            Overlay.READER -> ReaderView(
-                load = { lastOnly, cb -> termView.readerText(lastOnly, cb) },
-                initialFont = fontSize,
-            ) { overlay = Overlay.NONE }
-            Overlay.NONE -> {}
         }
 
         if (filesOpen) {

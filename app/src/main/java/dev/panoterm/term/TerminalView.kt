@@ -35,9 +35,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** A table extracted from the terminal buffer for the table lens. */
-data class TermTable(val header: Boolean, val rows: List<List<String>>)
-
 /** Scrollback search result: [count] matches, the shown one is [index] (oldest = 0, -1 = none). */
 data class SearchHit(val count: Int, val index: Int)
 
@@ -54,10 +51,9 @@ data class ApprovalPrompt(
 
 /**
  * The terminal: a native emulator ([Terminal], an exact port of xterm.js 6) drawn with Canvas.
- * Replaces the former xterm.js WebView with the same behavior: wide view with horizontal pan,
- * kinetic scrolling with sub-line offset, pinch zoom, two-finger swipe, long-press selection
- * that grows word → sentence → paragraph → Claude message → all, selection handles with a
- * loupe, links, the table lens / reader / approval prompt analysis and scrollback search.
+ * Kinetic scrolling with sub-line offset, pinch zoom (font size), two-finger swipe, long-press
+ * selection that grows word → sentence → paragraph → Claude message → all, selection handles
+ * with a loupe, links, approval prompt analysis and scrollback search.
  *
  * Never takes focus: keyboard input goes through [TerminalInputView] / MainActivity. Main thread only.
  */
@@ -73,7 +69,6 @@ class TerminalView(ctx: Context) : View(ctx) {
         /** [confirm]: the visible text may not be the address (OSC 8 link): ask before opening. */
         fun onOpenUrl(url: String, confirm: Boolean)
         fun onPrompt(prompt: ApprovalPrompt?)
-        fun onTables(count: Int)
         /** Claude Code started or stopped working ([PanoText.agentBusy]). */
         fun onBusy(busy: Boolean) {}
         fun onGesture(name: String)
@@ -103,7 +98,6 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     // ---------- fonts and metrics ----------
     private var fontSize = 14
-    private var fixedCols = 0
     private val regular: Typeface = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/D2Coding-Regular.ttf") }.getOrDefault(Typeface.MONOSPACE)
     private val bold: Typeface = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/D2Coding-Bold.ttf") }.getOrDefault(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD))
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = regular }
@@ -121,7 +115,6 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     // ---------- view state ----------
     private var bottomInset = 0
-    private var scrollXPos = 0f
     /** Sub-line scroll offset in px (+ = moved towards newer output). */
     private var offsetPx = 0f
     private var focusedTerm = false
@@ -155,10 +148,9 @@ class TerminalView(ctx: Context) : View(ctx) {
         applyFont()
     }
 
-    fun bind(fontSize: Int, fixedCols: Int, cb: Callbacks) {
+    fun bind(fontSize: Int, cb: Callbacks) {
         this.cb = cb
         this.fontSize = fontSize
-        this.fixedCols = fixedCols
         applyFont()
         // Not laid out yet (no screen open): start at the default size; laying out resizes.
         main.postDelayed({ if (!ready && !destroyed) becomeReady() }, READY_FALLBACK_MS)
@@ -211,8 +203,7 @@ class TerminalView(ctx: Context) : View(ctx) {
             try {
                 term.write(chunk, pendingOffset, n)
             } catch (e: Throwable) {
-                // Never let a parser bug take the app down: note it and carry on with the next bytes.
-                dev.panoterm.diag.DiagLog.w("term", "emulator error: $e")
+                // Never let a parser bug take the app down: skip the chunk and carry on with the next bytes.
             }
             wrote = true
             pendingOffset += n
@@ -260,7 +251,6 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private var lastPrompt: ApprovalPrompt? = null
     private var promptReported = false
-    private var lastTables = -1
     private var lastBusy = false
     private val analyzeRunnable = Runnable { analyze() }
 
@@ -282,13 +272,10 @@ class TerminalView(ctx: Context) : View(ctx) {
         }
         val busy = PanoText.agentBusy(view)
         if (busy != lastBusy) { lastBusy = busy; cb?.onBusy(busy) }
-        val top = buf.ydisp
-        val n = PanoText.findTables(text.logicalLines(top - 60, top + term.rows)).size
-        if (n != lastTables) { lastTables = n; cb?.onTables(n) }
     }
 
     // =====================================================================================
-    // Size, font, wide view
+    // Size, font
     // =====================================================================================
 
     private fun applyFont() {
@@ -309,7 +296,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private fun doFit() {
         if (width <= 0 || height <= 0) return
-        val cols = if (fixedCols > 0) fixedCols else max(10, floor((width - padX * 2) / cellW).toInt())
+        val cols = max(10, floor((width - padX * 2) / cellW).toInt())
         val rows = max(4, floor((height - padY * 2) / cellH).toInt())
         if (cols != term.cols || rows != term.rows) {
             clearSelectionInternal(report = true)
@@ -317,7 +304,6 @@ class TerminalView(ctx: Context) : View(ctx) {
             stopFling(); setOffset(0f)
             if (ready) cb?.onResize(term.cols, term.rows)
         }
-        clampScrollX()
         if (!ready) becomeReady()
         scheduleAnalyze()
         invalidate()
@@ -339,35 +325,12 @@ class TerminalView(ctx: Context) : View(ctx) {
         doFit()
     }
 
-    fun setFixedCols(n: Int) {
-        fixedCols = n
-        if (n <= 0) scrollXPos = 0f
-        doFit()
-    }
-
     /** Height (px) of native bars drawn over the bottom of the terminal: the rows shift up above them. */
     fun setBottomInset(px: Int) {
         if (px == bottomInset) return
         bottomInset = px
         invalidate()
         if (hasSelection()) reportSelection()
-    }
-
-    private val contentWidth get() = padX * 2 + term.cols * cellW + dp(10f).let { if (fixedCols > 0) it else 0f }
-    private fun maxScrollX() = max(0f, contentWidth - width)
-    private fun clampScrollX() { scrollXPos = scrollXPos.coerceIn(0f, maxScrollX()) }
-
-    fun panBy(pages: Float) { scrollXPos += pages * width; clampScrollX(); invalidate() }
-
-    /** Wide view: brings the cursor into view horizontally. */
-    fun followCursor() {
-        if (fixedCols <= 0) return
-        val x = padX + term.buffer.x * cellW
-        if (x < scrollXPos + cellW * 2 || x > scrollXPos + width - cellW * 4) {
-            scrollXPos = max(0f, x - width * 0.6f)
-            clampScrollX()
-            invalidate()
-        }
     }
 
     /** Vertical shift (px) so the bottom rows stay visible above [bottomInset]. */
@@ -377,7 +340,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     // Screen geometry (view px).
-    private fun screenLeft() = padX - scrollXPos
+    private fun screenLeft() = padX
     private fun screenTop() = padY - shiftY()
     private fun cellLeft(col: Int) = screenLeft() + col * cellW
 
@@ -398,8 +361,8 @@ class TerminalView(ctx: Context) : View(ctx) {
         val buf = term.buffer
         val top = screenTop() - offsetPx
         val left = screenLeft()
-        val firstVisibleCol = max(0, floor((scrollXPos - padX) / cellW).toInt())
-        val lastVisibleCol = min(term.cols - 1, ceil((scrollXPos - padX + width / pinchScale) / cellW).toInt())
+        val firstVisibleCol = 0
+        val lastVisibleCol = min(term.cols - 1, ceil((width / pinchScale - padX) / cellW).toInt())
         val extra = if (offsetPx != 0f) 1 else 0
         val startVr = if (offsetPx < 0) -1 else 0
         for (vr in startVr until term.rows + extra) {
@@ -759,12 +722,10 @@ class TerminalView(ctx: Context) : View(ctx) {
      * - alternate screen, no mouse mode (less, man, git log): [WHEEL_LINES] ↑/↓ keys a notch, as
      *   xterm's alternateScroll, VTE and WezTerm send, since that screen has no scrollback.
      * No momentum: a notch moves a set amount (touchpad momentum comes from the system).
-     * Sideways scroll pans a fixed-width screen.
      */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
         if (e.actionMasked != MotionEvent.ACTION_SCROLL || !e.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) return super.onGenericMotionEvent(e)
         val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-        val h = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
         if (v != 0f) {
             stopFling(); setOffset(0f)
             val (col, _, vr) = cellAt(e.x, e.y)
@@ -781,12 +742,6 @@ class TerminalView(ctx: Context) : View(ctx) {
                     cb?.onTermData(key.repeat(abs(n)).toByteArray())
                 } else scrollBy(n)
             }
-        }
-        if (h != 0f && fixedCols > 0) {
-            scrollXPos += h * cellW * WHEEL_LINES
-            clampScrollX()
-            if (hasSelection()) placeHandlesAndExclusion()
-            invalidate()
         }
         return true
     }
@@ -1141,7 +1096,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     // =====================================================================================
 
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
-    private class Pan(val x: Float, val y: Float, val sl: Float, var dir: Char = ' ', var lastY: Float, var acc: Float, val samples: ArrayList<Pair<Long, Float>> = ArrayList())
+    private class Pan(val x: Float, val y: Float, var dir: Char = ' ', var lastY: Float, var acc: Float, val samples: ArrayList<Pair<Long, Float>> = ArrayList())
     private var pan: Pan? = null
     private class Pinch(val d: Float, val fs: Int, var s: Float, val cx0: Float, var cx: Float)
     private var pinch: Pinch? = null
@@ -1227,22 +1182,19 @@ class TerminalView(ctx: Context) : View(ctx) {
         else { selectRange(d.fixed, p); magnifyAt(p, true) }
     }
 
-    private fun edgeDirs(d: HandleDrag): Pair<Int, Int> {
+    /** -1 / 1 while a handle is dragged against the top / bottom edge (scrolls the scrollback), else 0. */
+    private fun edgeDir(d: HandleDrag): Int {
         val bottom = min(screenTop() + term.rows * cellH, (height - bottomInset).toFloat())
-        val v = if (term.isAltBuffer) 0 else if (d.y - d.dy < screenTop() + cellH / 2) -1 else if (d.y > bottom - max(cellH, dp(28f))) 1 else 0
-        val edge = nearEdge(d)
-        val h = if (edge < 0 && scrollXPos > 0) -1 else if (edge > 0 && scrollXPos < maxScrollX() - 1) 1 else 0
-        return v to h
+        return if (term.isAltBuffer) 0 else if (d.y - d.dy < screenTop() + cellH / 2) -1 else if (d.y > bottom - max(cellH, dp(28f))) 1 else 0
     }
 
     private val edgeTimer = object : Runnable {
         override fun run() {
             val d = handleDrag ?: return
-            val (v, h) = edgeDirs(d)
-            if (v == 0 && h == 0) { d.timerOn = false; return }
+            val v = edgeDir(d)
+            if (v == 0) { d.timerOn = false; return }
             val n = if (SystemClock.uptimeMillis() - d.t0 > 1500) 3 else 1
-            if (v != 0) { term.scrollLines(v * n); afterViewScroll() }
-            if (h != 0) { scrollXPos += h * n * cellW; clampScrollX(); invalidate() }
+            term.scrollLines(v * n); afterViewScroll()
             dragHandle()
             main.postDelayed(this, 60)
         }
@@ -1250,8 +1202,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private fun handleEdgeScroll() {
         val d = handleDrag ?: return
-        val (v, h) = edgeDirs(d)
-        if (v == 0 && h == 0) { main.removeCallbacks(edgeTimer); d.timerOn = false; return }
+        if (edgeDir(d) == 0) { main.removeCallbacks(edgeTimer); d.timerOn = false; return }
         if (d.timerOn) return
         d.timerOn = true
         d.t0 = SystemClock.uptimeMillis()
@@ -1291,7 +1242,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                     }
                 }
                 stopFling()
-                pan = Pan(x, y, scrollXPos, lastY = y, acc = offsetPx)
+                pan = Pan(x, y, lastY = y, acc = offsetPx)
                 val (col, _, vr) = cellAt(x, y)
                 wheelCol = col; wheelRow = vr
                 pressX = x; pressY = y
@@ -1334,12 +1285,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                     main.removeCallbacks(longPress); pressPending = false
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
-                if (pn.dir == 'h' && fixedCols > 0) {
-                    scrollXPos = pn.sl - dx
-                    clampScrollX()
-                    if (hasSelection()) placeHandlesAndExclusion()
-                    invalidate()
-                } else if (pn.dir == 'v') {
+                if (pn.dir == 'v') {
                     val d = pn.lastY - y
                     pn.lastY = y
                     pn.acc += d
@@ -1360,7 +1306,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                         if (abs(p.s - 1) <= 0.08f && abs(dx) > dp(70f)) {
                             cb?.onGesture(if (dx < 0) "swipe-left" else "swipe-right")
                         } else {
-                            val n = max(8, min(32, (p.fs * p.s).roundToInt()))
+                            val n = ((p.fs * p.s).roundToInt()).coerceIn(FONT_MIN, FONT_MAX)
                             if (n != fontSize) { setFontSize(n); cb?.onFontSize(n) }
                         }
                         placeHandlesAndExclusion()
@@ -1442,16 +1388,6 @@ class TerminalView(ctx: Context) : View(ctx) {
         cb(InputContext(line, claude, menu, top, if (top >= 0) (top + cellH).roundToInt() else -1))
     }
 
-    fun readerText(lastResponseOnly: Boolean, cb: (String) -> Unit) {
-        val n = text.length
-        cb(PanoText.readerText(text.logicalLines(n - 3000, n), if (lastResponseOnly) "last" else "recent"))
-    }
-
-    fun tables(cb: (List<TermTable>) -> Unit) {
-        val n = text.length
-        cb(PanoText.findTables(text.logicalLines(n - 3000, n)).map { TermTable(it.header, it.rows) })
-    }
-
     // ---------- scrollback search (tmux sessions use tmux's own copy-mode search) ----------
 
     private class Search(val q: String, var marker: Marker? = null, var col: Int = 0, var w: Int = 0, var row: Int = -1)
@@ -1474,13 +1410,6 @@ class TerminalView(ctx: Context) : View(ctx) {
         stopFling(); setOffset(0f)
         term.scrollToLine(max(0, m.row - term.rows / 3))
         afterViewScroll()
-        if (fixedCols > 0) {
-            val x = m.col * cellW
-            if (x < scrollXPos || x + m.w * cellW > scrollXPos + width) {
-                scrollXPos = max(0f, x - width * 0.3f)
-                clampScrollX()
-            }
-        }
         invalidate()
     }
 
@@ -1571,6 +1500,10 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     companion object {
+        /** Font size range (pinch zoom, Ctrl+Alt+= / −, host setting). */
+        const val FONT_MIN = 5
+        const val FONT_MAX = 32
+
         /** sRGB channel (0..255) to linear light, for WCAG relative luminance. */
         private val LINEAR = FloatArray(256) { i ->
             val c = i / 255f

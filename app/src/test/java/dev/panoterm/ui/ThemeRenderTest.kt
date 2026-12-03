@@ -8,21 +8,16 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.dp
 import dev.panoterm.term.ApprovalPrompt
 import dev.panoterm.term.Suggestion
-import dev.panoterm.term.TermTable
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +31,7 @@ import java.io.FileOutputStream
 import java.time.Duration
 
 /**
- * Draws the app's own surfaces (suggestions, key row, approval bar, table lens) in the dark and
+ * Draws the app's own surfaces (suggestions, key row, approval bar) in the dark and
  * light palettes with the real graphics stack, writes app/build/render/theme-*.png for a look,
  * and checks that text stands out from its background in both.
  */
@@ -60,9 +55,6 @@ class ThemeRenderTest {
                             showTmux = false, ctrlOn = true, altOn = false,
                         ) {}
                         ApprovalBar(ApprovalPrompt("Do you want to proceed?", listOf("1" to "Yes", "2" to "No")), {}, {}, {})
-                        Box(Modifier.fillMaxWidth().height(260.dp)) {
-                            TableLens(listOf(TermTable(true, listOf(listOf("앱", "장점"), listOf("PanoTerm", "빠름"), listOf("vim", "익숙함")))), 14) {}
-                        }
                     }
                 }
             }

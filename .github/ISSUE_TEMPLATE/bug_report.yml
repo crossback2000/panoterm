@@ -1,12 +1,7 @@
 name: 버그 보고 / Bug report
-description: 앱의 설정 → 버그 보고(또는 터미널 ⋮ → 버그 보고)에서 열면 환경과 기록이 채워져요. / Open it from the app (Settings → Report a bug, or ⋮ in the terminal) to have the environment and log filled in.
+description: 앱에서 생긴 문제를 알려 주세요. / Tell us about a problem in the app.
 labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        앱에서 이 화면을 열었다면 아래 **환경**과 **기록**이 이미 채워져 있어요. 무슨 일이 있었는지만 적어 주세요.
-        If you opened this from the app, **Environment** and **Log** are already filled in. Just tell us what happened.
   - type: textarea
     id: what
     attributes:
@@ -27,18 +22,12 @@ body:
     id: environment
     attributes:
       label: 환경 / Environment
-      description: 앱 버전, Android 버전, 기기 / App version, Android version, device
+      description: 앱 버전(설정 화면에 표시), Android 버전, 기기 / App version (shown in Settings), Android version, device
       render: text
     validations:
       required: true
   - type: textarea
-    id: logs
+    id: extra
     attributes:
-      label: 기록 / Log
-      description: 최근 기록만 들어가요. 전체 보고서는 아래 첨부 칸에 올려 주세요. / The newest lines only; attach the full report below.
-      render: text
-  - type: textarea
-    id: attachments
-    attributes:
-      label: 첨부 / Attachments
-      description: 앱이 다운로드/PanoTerm에 저장한 전체 보고서와 스크린샷을 이 칸 아래 'Paste, drop, or click to add files'로 올려 주세요. / Add the full report and screenshot the app saved to Downloads/PanoTerm with 'Paste, drop, or click to add files' below this field.
+      label: 추가 정보 / Anything else
+      description: 스크린샷이나 화면 녹화가 있으면 여기에 올려 주세요. / Add screenshots or a screen recording here if you have them.
