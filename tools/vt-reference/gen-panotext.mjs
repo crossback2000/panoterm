@@ -83,9 +83,6 @@ const out = items.map((it) => {
   const text = logical.join('\n');
   return {
     name: it.name, rows, wrapped, cols,
-    tables: T.findTables(logical),
-    readerLast: T.readerText(logical, 'last'),
-    readerRecent: T.readerText(logical, 'recent'),
     prompt: T.findPrompt(rows.slice(-40)),
     find: QUERIES.map((q) => T.findAll(text, q)),
     per,

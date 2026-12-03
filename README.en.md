@@ -89,7 +89,7 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 - **File browser** (`📁`): an SFTP browser that opens in the terminal's current folder, with a syntax-highlighting viewer and a simple editor. It asks before overwriting a file that changed on the server, saves by atomic replacement and opens `.env` files with values masked. Long-press a file to **save it to the phone**.
 - **Images and files** (`🖼`, `📎`): upload photos or any files (PDF, logs, zip, …), several at once, to `~/.cache/panoterm/` on the server and insert their paths into the prompt. No size limit (sent in chunks) and cancellable from the progress bar. Uploaded files are deleted after 7 days.
 - **Share to PanoTerm**: choose "Share → PanoTerm" in the gallery, a file manager or a browser to upload into an open session and insert the path (text is pasted as is).
-- **Port forwarding preview**: open a development server on the server (e.g. `localhost:3000`) in the phone's browser. Closes automatically after 30 minutes without use.
+- **Port forwarding preview**: open a development server on the server (e.g. `localhost:3000`) in the phone's browser. Traffic goes through the open SSH connection, so it works for servers reached over Tailscale; it is unavailable if the server's `sshd_config` sets `AllowTcpForwarding no`. Closes automatically after 30 minutes without use.
 
 ### 3.3 Connections and sessions
 
