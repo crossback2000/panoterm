@@ -185,6 +185,23 @@ class TerminalViewRenderTest {
         assertEquals(listOf("1" to "Yes", "2" to "No"), rec.prompt?.options)
     }
 
+    /** Output that never pauses (a spinner) still lets the prompt bar go once the menu is gone. */
+    @Test
+    fun promptClearsWhileOutputKeepsComing() {
+        val rec = Recorder()
+        val v = newView(1200, 900, rec = rec)
+        v.write("Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n".toByteArray())
+        idle()
+        assertEquals(listOf("1" to "Yes", "2" to "No"), rec.prompt?.options)
+        v.write("\u001b[2J\u001b[H".toByteArray())
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(40) { i ->
+            v.write("\r* Working… (${i}s)".toByteArray())
+            looper.idleFor(Duration.ofMillis(50))
+        }
+        assertEquals(null, rec.prompt)
+    }
+
     /** A real Claude Code (2.1.334) permission prompt, captured from tmux with its colors. */
     @Test
     fun realClaudeCodeApprovalPromptIsDetected() {
