@@ -252,14 +252,22 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var lastPrompt: ApprovalPrompt? = null
     private var promptReported = false
     private var lastBusy = false
+    private var analyzePending = false
     private val analyzeRunnable = Runnable { analyze() }
 
+    /**
+     * Looks at the screen [ANALYZE_DELAY_MS] after the first output since the last look. Output
+     * that keeps coming (a spinner redrawing every few dozen ms) doesn't push the look back, so
+     * the prompt bar and busy state follow the screen while a program is working.
+     */
     private fun scheduleAnalyze() {
-        main.removeCallbacks(analyzeRunnable)
+        if (analyzePending) return
+        analyzePending = true
         main.postDelayed(analyzeRunnable, ANALYZE_DELAY_MS)
     }
 
     private fun analyze() {
+        analyzePending = false
         if (destroyed) return
         val buf = term.buffer
         val bottom = buf.ybase + term.rows
