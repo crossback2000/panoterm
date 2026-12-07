@@ -43,7 +43,7 @@ All under the **Apache License 2.0** (`Apache-2.0.txt`):
 | Component | Copyright |
 |---|---|
 | AndroidX Core, Activity, Fragment, Lifecycle, Biometric | © The Android Open Source Project |
-| Jetpack Compose (UI, Foundation, Material 3) | © The Android Open Source Project |
+| Jetpack Compose (UI, Foundation, Material 3, Material Icons) | © The Android Open Source Project |
 | Kotlin standard library | © JetBrains s.r.o. and Kotlin Programming Language contributors |
 | kotlinx.coroutines | © JetBrains s.r.o. and contributors |
 

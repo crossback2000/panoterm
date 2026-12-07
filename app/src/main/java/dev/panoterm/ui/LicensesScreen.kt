@@ -70,7 +70,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(open?.first ?: stringResource(R.string.settings_licenses)) },
                 navigationIcon = {
-                    TextButton(onClick = { if (open != null) open = null else onBack() }) { Text("←") }
+                    BackButton { if (open != null) open = null else onBack() }
                 },
             )
         },

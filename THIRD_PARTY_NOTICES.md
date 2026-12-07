@@ -43,7 +43,7 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | 구성요소 | 저작권 |
 |---|---|
 | AndroidX Core, Activity, Fragment, Lifecycle, Biometric | © The Android Open Source Project |
-| Jetpack Compose (UI, Foundation, Material 3) | © The Android Open Source Project |
+| Jetpack Compose (UI, Foundation, Material 3, Material Icons) | © The Android Open Source Project |
 | Kotlin 표준 라이브러리 | © JetBrains s.r.o. and Kotlin Programming Language contributors |
 | kotlinx.coroutines | © JetBrains s.r.o. and contributors |
 

@@ -95,7 +95,7 @@ Galaxy S25 Ultra와 Logitech K380 블루투스 키보드를 기준으로 검증�
 
 **검증 방식**: `tools/vt-reference`가 xterm.js 6.0.0으로 기준 상태를 만들고, `VtDifferentialTest`가 같은 입력에 대한 Kotlin 에뮬레이터의 결과를 셀 단위로 비교합니다. 입력은 고정 케이스, 실제 프로그램 녹화, 퍼징 스트림입니다. xterm.js가 자체 버퍼를 깨뜨리는 상태(스크롤백이 매우 작을 때 줄였다 늘리기 등)는 `invalid`로 표시하고 그 지점부터 비교하지 않으며, Kotlin 쪽은 그런 버퍼를 복구합니다.
 
-**색 테마**: 터미널 색은 `ColorScheme`(기본 전경·배경·커서, 256색, 선택 영역)으로 묶습니다. 다크는 xterm.js 기본값, 라이트는 GitHub Light의 16색에 같은 256색 큐브를 씁니다. 테마를 바꾸면 프로그램이 OSC로 바꾼 색도 새 테마의 기본값으로 돌아가고, OSC 10/11 질의와 OSC 110–112 초기화는 현재 테마를 기준으로 합니다. 앱 화면은 `Palette`(다크·라이트)를 CompositionLocal로 내려주고, 대화상자와 설정 화면은 Material 색 구성을 씁니다. 글자와 배경 조합은 테스트에서 WCAG AA 대비(4.5:1 이상)를 확인합니다. 터미널 셀의 글자색과 배경색이 모두 팔레트 색이고 대비가 3:1 미만이면(예: 라이트 테마에서 tmux 기본 상태줄의 녹색 위 검은 글자) 글자를 테마 전경·배경 중 대비가 큰 색으로 그립니다. 프로그램이 RGB로 지정한 색은 바꾸지 않습니다.
+**색 테마**: 터미널 색은 `ColorScheme`(기본 전경·배경·커서, 256색, 선택 영역)으로 묶습니다. 다크는 xterm.js 기본값, 라이트는 GitHub Light의 16색에 같은 256색 큐브를 씁니다. 테마를 바꾸면 프로그램이 OSC로 바꾼 색도 새 테마의 기본값으로 돌아가고, OSC 10/11 질의와 OSC 110–112 초기화는 현재 테마를 기준으로 합니다. 앱 화면은 `PanoTheme`(`ui/Theme.kt`) 하나로 꾸밉니다. 런처 아이콘의 청록(#2DD4BF, 라이트는 #0F766E)을 강조색으로, 짙은 남색 계열을 중립색으로 쓰는 Material 3 색 구성·모양·글꼴 굵기를 정의하고, 터미널 주변 막대·키 줄·오버레이용 `Palette`(다크·라이트)를 같은 색 계열로 CompositionLocal에 내려줍니다. 상태 색(작업 중 파랑, 대기 주황, 정상 초록, 끊김 회색, 오류 빨강)은 `Brand`에 모아 두 테마에서 같게 씁니다. 아이콘은 Material Icons의 Rounded 세트를 씁니다. 글자와 배경 조합은 테스트에서 WCAG AA 대비(4.5:1 이상)를 확인합니다. 터미널 셀의 글자색과 배경색이 모두 팔레트 색이고 대비가 3:1 미만이면(예: 라이트 테마에서 tmux 기본 상태줄의 녹색 위 검은 글자) 글자를 테마 전경·배경 중 대비가 큰 색으로 그립니다. 프로그램이 RGB로 지정한 색은 바꾸지 않습니다.
 
 **라이브러리 선정**: Termux 터미널 라이브러리는 라이선스(GPLv3 저장소의 일부)가 불분명해 쓰지 않습니다.
 
@@ -228,6 +228,7 @@ PTY 열 수는 화면 폭과 글자 크기로 정해집니다. 넓은 출력은 
 | Kotlin 단위 | JUnit (`testDebugUnitTest`) | IME 버퍼·입력 코어, 한글 오토마타, 키 인코딩, 출력 감지, 에이전트 상태, 선택 메뉴·작업 중 감지(실제 화면 캡처), 작업 끝남 판단, 자동완성, 붙여넣기 정리, 구문 강조, 백업 암호화, tmux 스크립트 인용, tmux 검색(실제 tmux가 있으면 실행해 확인) |
 | 차등 | JUnit + `tools/vt-reference` 기준값 | 터미널 에뮬레이터(`VtDifferentialTest`), 승인 프롬프트·선택 범위 인식(`PanoTextDifferentialTest`), 링크·입력 문맥(`TermTextDifferentialTest`) |
 | 렌더링 | Robolectric (`TerminalViewRenderTest`) | Android 그래픽 스택으로 `TerminalView`를 그려 확인. 실제 Claude Code 권한 확인·질문 화면(색상 포함)의 선택지 감지 포함 |
+| 화면 디자인 | Robolectric (`ThemeRenderTest`, `DesignRenderTest`) | 호스트 목록, 터미널 상단바·키 줄·승인 바를 다크·라이트로 그려 `app/build/render/`에 PNG로 저장하고, 배경색과 글자 대비를 확인 |
 | 정적 분석 | Android lint (`lintDebug`) | 오류가 하나라도 있으면 실패. 알려진 오탐은 코드에 이유와 함께 억제 |
 | 수동 | 실기기 | IME 동작(삼성 키보드, Gboard), K380, Tailscale 로그인, 자동 업데이트 |
 

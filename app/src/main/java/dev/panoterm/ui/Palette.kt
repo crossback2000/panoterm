@@ -11,8 +11,8 @@ import dev.panoterm.data.Settings
 
 /**
  * The app's own surfaces (terminal bars, key row, overlays, file viewer) in the dark or light
- * theme. Material screens (settings, host list, dialogs) take MaterialTheme's color scheme.
- * Colored banners with white text (approval bar, warnings) and status dots look the same in both.
+ * theme, in the same ink-navy neutrals and teal accent as the Material color scheme ([PanoTheme]).
+ * Status dots ([Brand]) look the same in both.
  */
 @Immutable
 data class Palette(
@@ -47,6 +47,20 @@ data class Palette(
     val chipFg: Color,
     val error: Color,
     val link: Color,
+    /** Enter key, primary buttons drawn by hand. */
+    val primary: Color,
+    val onPrimary: Color,
+    /** Active toggles (sticky Ctrl/Alt), approval choices. */
+    val primarySoft: Color,
+    val onPrimarySoft: Color,
+    /** The approval bar: stands out from the terminal it is drawn over. */
+    val attention: Color,
+    /** Warning banner (no tmux) and its text. */
+    val warnBg: Color,
+    val onWarn: Color,
+    /** Disconnected banner and its text. */
+    val dangerBg: Color,
+    val onDanger: Color,
     /** Syntax colors (VS Code Dark+ / Light+). */
     val syn: Syntax,
 ) {
@@ -60,24 +74,33 @@ data class Palette(
         val Dark = Palette(
             dark = true,
             screen = Color.Black,
-            bg = Color(0xFF101014),
-            panel = Color(0xFF1B1B22),
-            bar = Color(0xFF15151A),
-            raised = Color(0xFF263238),
-            key = Color(0xFF2B2B33),
-            keyPressed = Color(0xFF5A5A6A),
-            grid = Color(0xFF3A3A46),
-            divider = Color(0xFF22222A),
-            rowAlt = Color(0xFF16161C),
-            fg = Color.White,
-            body = Color(0xFFE0E0E0),
-            fgMuted = Color(0xFFB0B0B8),
-            dim = Color(0xFF8A8A96),
-            gutterFg = Color(0xFF5A5A66),
-            accent = Color(0xFF80CBC4),
-            chipFg = Color(0xFFE0F2F1),
-            error = Color(0xFFFF8A80),
-            link = Color(0xFF64B5F6),
+            bg = Color(0xFF0B0F15),
+            panel = Color(0xFF141A23),
+            bar = Color(0xFF10151D),
+            raised = Color(0xFF1E2835),
+            key = Color(0xFF1B222D),
+            keyPressed = Color(0xFF364253),
+            grid = Color(0xFF2B3544),
+            divider = Color(0xFF1C232E),
+            rowAlt = Color(0xFF10151C),
+            fg = Color(0xFFF1F5F9),
+            body = Color(0xFFE2E8F0),
+            fgMuted = Color(0xFFAAB4C2),
+            dim = Color(0xFF8B95A5),
+            gutterFg = Color(0xFF4B5666),
+            accent = Brand.Teal,
+            chipFg = Color(0xFFE6FFFA),
+            error = Brand.Danger,
+            link = Color(0xFF7DB4FF),
+            primary = Brand.Teal,
+            onPrimary = Color(0xFF00332D),
+            primarySoft = Color(0xFF113B37),
+            onPrimarySoft = Color(0xFFA7F3E8),
+            attention = Color(0xFF161D27),
+            warnBg = Color(0xFF33290E),
+            onWarn = Color(0xFFFDE7B0),
+            dangerBg = Color(0xFF3A1519),
+            onDanger = Color(0xFFFFD7D7),
             syn = Syntax(
                 keyword = Color(0xFFC586C0), constant = Color(0xFF569CD6), string = Color(0xFFCE9178),
                 comment = Color(0xFF6A9955), number = Color(0xFFB5CEA8), type = Color(0xFF4EC9B0),
@@ -89,24 +112,33 @@ data class Palette(
         val Light = Palette(
             dark = false,
             screen = Color.White,
-            bg = Color(0xFFF4F4F7),
-            panel = Color(0xFFE7E7EC),
-            bar = Color(0xFFEDEDF1),
-            raised = Color(0xFFD6E0E5),
-            key = Color(0xFFDCDCE3),
-            keyPressed = Color(0xFFB4B4C2),
-            grid = Color(0xFFC6C6D0),
-            divider = Color(0xFFDADAE0),
-            rowAlt = Color(0xFFEAEAEF),
-            fg = Color(0xFF1F2328),
-            body = Color(0xFF24292F),
-            fgMuted = Color(0xFF424A53),
-            dim = Color(0xFF59636E),
-            gutterFg = Color(0xFF9AA0A8),
-            accent = Color(0xFF00635A),
-            chipFg = Color(0xFF12302D),
-            error = Color(0xFFC62828),
-            link = Color(0xFF1565C0),
+            bg = Color(0xFFF5F6F8),
+            panel = Color(0xFFECEFF3),
+            bar = Color(0xFFE9ECF0),
+            raised = Color(0xFFD9F2EE),
+            key = Color.White,
+            keyPressed = Color(0xFFC5CDD8),
+            grid = Color(0xFFCDD3DC),
+            divider = Color(0xFFDDE1E7),
+            rowAlt = Color(0xFFEFF1F4),
+            fg = Color(0xFF0F172A),
+            body = Color(0xFF1E293B),
+            fgMuted = Color(0xFF475569),
+            dim = Color(0xFF566173),
+            gutterFg = Color(0xFF94A3B8),
+            accent = Brand.TealDeep,
+            chipFg = Color(0xFF0B3B36),
+            error = Color(0xFFB91C1C),
+            link = Color(0xFF1D4ED8),
+            primary = Brand.TealDeep,
+            onPrimary = Color.White,
+            primarySoft = Color(0xFFCCF5EE),
+            onPrimarySoft = Color(0xFF053B36),
+            attention = Color.White,
+            warnBg = Color(0xFFFEF3C7),
+            onWarn = Color(0xFF5C3B00),
+            dangerBg = Color(0xFFFEE2E2),
+            onDanger = Color(0xFF7F1D1D),
             syn = Syntax(
                 keyword = Color(0xFFAF00DB), constant = Color(0xFF0000FF), string = Color(0xFFA31515),
                 comment = Color(0xFF008000), number = Color(0xFF098658), type = Color(0xFF267F99),
@@ -125,13 +157,6 @@ fun isLightTheme(mode: Settings.ThemeMode, ctx: Context): Boolean = when (mode) 
     Settings.ThemeMode.DARK -> false
     Settings.ThemeMode.SYSTEM ->
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES
-}
-
-/** Colored banners (dark background, white text) keep dark-theme buttons in the light theme too. */
-@Composable
-fun OnDarkBanner(content: @Composable () -> Unit) {
-    if (LocalPalette.current.dark) content()
-    else androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(), content = content)
 }
 
 /** The current theme's palette. */

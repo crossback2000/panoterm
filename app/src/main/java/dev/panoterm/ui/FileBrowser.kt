@@ -1,5 +1,12 @@
 package dev.panoterm.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -308,8 +315,8 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
 
     Column(Modifier.fillMaxSize().background(Bg).imePadding()) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("✕") }
-            TextButton(enabled = dir != null && dir != "/", onClick = { dir?.let { load(parent(it)) } }) { Text("↑") }
+            ToolIcon(Icons.Rounded.Close, stringResource(R.string.close), onClick = onClose)
+            ToolIcon(Icons.Rounded.ArrowUpward, stringResource(R.string.fb_up), enabled = dir != null && dir != "/") { dir?.let { load(parent(it)) } }
             Text(
                 // The end of the path matters most: cut from the front.
                 (dir ?: "…").let { if (it.length > 42) "…" + it.takeLast(41) else it },
@@ -319,7 +326,7 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
             if (loading) CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp)
             var more by remember { mutableStateOf(false) }
             Box {
-                TextButton(onClick = { more = true }) { Text("⋮") }
+                ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more)) { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.fb_refresh)) }, onClick = { more = false; dir?.let { load(it) } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.fb_terminal_dir)) }, onClick = {
@@ -489,7 +496,7 @@ private fun FileViewer(
 
     Column(Modifier.fillMaxSize().background(Bg).imePadding()) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("←") }
+            ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text(file.name, color = pano.fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -497,10 +504,10 @@ private fun FileViewer(
                     color = Dim, fontSize = 10.sp, maxLines = 1,
                 )
             }
-            TextButton(onClick = { findOpen = !findOpen; if (!findOpen) find = "" }) { Text("🔍") }
-            if (file.editable) TextButton(onClick = { editing = true }) { Text("✎") }
+            ToolIcon(Icons.Rounded.Search, stringResource(R.string.top_search), tint = if (findOpen) pano.accent else pano.fgMuted) { findOpen = !findOpen; if (!findOpen) find = "" }
+            if (file.editable) ToolIcon(Icons.Rounded.Edit, stringResource(R.string.edit)) { editing = true }
             Box {
-                TextButton(onClick = { more = true }) { Text("⋮") }
+                ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more)) { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text(stringResource(if (wrap) R.string.fv_wrap_off else R.string.fv_wrap_on)) }, onClick = { more = false; wrap = !wrap })
                     DropdownMenuItem(text = { Text(stringResource(R.string.fv_font_up)) }, onClick = { fs = (fs + 1).coerceAtMost(30) })
@@ -675,7 +682,7 @@ private fun FileEditor(
         },
     ) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { if (dirty) leaveAsk = true else onClose() }) { Text("←") }
+            ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) { if (dirty) leaveAsk = true else onClose() }
             Column(Modifier.weight(1f)) {
                 Text((if (dirty) "● " else "") + base.name, color = pano.fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.fe_editing), color = Dim, fontSize = 10.sp, maxLines = 1)
