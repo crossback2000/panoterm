@@ -6,18 +6,16 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 
 라이선스 전문은 [`app/src/main/assets/licenses/`](app/src/main/assets/licenses/)에 있으며 **APK에 그대로 포함**되어 앱의 **설정 → 오픈소스 라이선스** 화면(`ui/LicensesScreen.kt`)에서 볼 수 있습니다.
 
-> 사용 중인 모든 구성요소는 허용형 라이선스(MIT / BSD / Apache-2.0 / OFL)입니다. GPL 등 소스 공개 의무 라이선스는 없습니다 (`scripts/gen-go-licenses.ps1`이 빌드 때마다 검사).
+> 사용 중인 모든 구성요소는 허용형 라이선스(MIT / BSD / Apache-2.0 / OFL)입니다. GPL 등 소스 공개 의무 라이선스는 없습니다 (Go 의존성은 `scripts/gen-go-licenses.ps1`이 목록을 만들 때마다 검사).
 
 ## 1. 앱에 직접 포함된 것
 
 | 구성요소 | 버전 | 라이선스 | 저작권 | 포함 위치 | 라이선스 파일 |
 |---|---|---|---|---|---|
-| [D2Coding](https://github.com/naver/d2codingfont) 폰트 (Regular, Bold) | 1.4.0 (2026-10-03) | SIL Open Font License 1.1 | © 2015 NAVER Corporation, Reserved Font Name "D2Coding", "D2Coding-Bold" | `assets/term/fonts/` | `D2Coding.OFL.txt` (+ `fonts/OFL.txt`) |
-| [xterm.js](https://github.com/xtermjs/xterm.js) `@xterm/xterm` | 6.0.0 | MIT | © 2017-2019 The xterm.js authors, © 2014-2016 SourceLair Private Company, © 2012-2013 Christopher Jeffrey | `assets/term/xterm.js`, `xterm.css` | `xterm.LICENSE.txt` |
-| `@xterm/addon-fit` | 0.11.0 | MIT | © 2019 The xterm.js authors | `assets/term/addon-fit.js` | `xterm-addon-fit.LICENSE.txt` |
-| `@xterm/addon-unicode11` | 0.9.0 | MIT | © 2019 The xterm.js authors | `assets/term/addon-unicode11.js` | `xterm-addon-unicode11.LICENSE.txt` |
-| `@xterm/addon-web-links` | 0.12.0 | MIT | © 2017 The xterm.js authors | `assets/term/addon-web-links.js` | `xterm-addon-web-links.LICENSE.txt` |
-| `@xterm/addon-webgl` | 0.19.0 | MIT | © 2018 The xterm.js authors | `assets/term/addon-webgl.js` | `xterm-addon-webgl.LICENSE.txt` |
+| [D2Coding](https://github.com/naver/d2codingfont) 폰트 (Regular, Bold) | 1.4.0 (2026-10-03) | SIL Open Font License 1.1 | © 2015 NAVER Corporation, Reserved Font Name "D2Coding", "D2Coding-Bold" | `assets/fonts/` | `D2Coding.OFL.txt` (+ `fonts/OFL.txt`) |
+| [xterm.js](https://github.com/xtermjs/xterm.js) `@xterm/xterm` | 6.0.0 | MIT | © 2017-2019 The xterm.js authors, © 2014-2016 SourceLair Private Company, © 2012-2013 Christopher Jeffrey | `term/vt/` (Kotlin 포팅) | `xterm.LICENSE.txt` |
+| `@xterm/addon-unicode11` | 0.9.0 | MIT | © 2019 The xterm.js authors | `term/vt/UnicodeTables.kt` (생성된 폭 표) | `xterm-addon-unicode11.LICENSE.txt` |
+| `@xterm/addon-web-links` | 0.12.0 | MIT | © 2017 The xterm.js authors | `term/TermText.kt` (링크 찾기 포팅) | `xterm-addon-web-links.LICENSE.txt` |
 
 **D2Coding(OFL) 조건 요약**: 소프트웨어와 함께 번들·재배포 가능, 라이선스 전문을 함께 배포해야 함, **폰트 단독 판매 금지**, 폰트를 수정하면 "D2Coding" 이름을 쓸 수 없음 → 원본 파일을 수정 없이 사용 중.
 
@@ -33,7 +31,7 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | Go 표준 라이브러리·런타임 | BSD-3-Clause | © 2009 The Go Authors | `go.LICENSE.txt` |
 | `golang.org/x/crypto` (SSH) | BSD-3-Clause | © The Go Authors | `golang.org-x-crypto.LICENSE.txt` |
 | `golang.org/x/mobile` (gomobile 바인딩) | BSD-3-Clause | © The Go Authors | `golang.org-x-mobile.LICENSE.txt` |
-| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (이미지 업로드) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
+| [`github.com/pkg/sftp`](https://github.com/pkg/sftp) (파일 탐색기, 업로드·다운로드) | BSD-2-Clause | © 2013 Dave Cheney | `pkg-sftp.LICENSE.txt` |
 
 **전체 목록 (간접 의존성 포함 36개)**: [`go-modules.csv`](app/src/main/assets/licenses/go-modules.csv), 전문은 [`licenses/go/`](app/src/main/assets/licenses/go/).
 요약: BSD-3-Clause 20 · MIT 8 · Apache-2.0 6 · BSD-2-Clause 2 — [`go-licenses`](https://github.com/google/go-licenses)로 생성, restricted/forbidden/unknown 없음.
@@ -45,11 +43,18 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | 구성요소 | 저작권 |
 |---|---|
 | AndroidX Core, Activity, Fragment, Lifecycle, Biometric | © The Android Open Source Project |
-| Jetpack Compose (UI, Foundation, Material 3) | © The Android Open Source Project |
+| Jetpack Compose (UI, Foundation, Material 3, Material Icons) | © The Android Open Source Project |
 | Kotlin 표준 라이브러리 | © JetBrains s.r.o. and Kotlin Programming Language contributors |
 | kotlinx.coroutines | © JetBrains s.r.o. and contributors |
 
-테스트 전용(APK 미포함): JUnit 4 (EPL-1.0).
+### 3.1 개발·테스트 전용 (APK 미포함)
+
+| 구성요소 | 라이선스 | 용도 |
+|---|---|---|
+| JUnit 4 | EPL-1.0 | 단위 테스트 |
+| Robolectric | MIT | `TerminalView` 렌더링 테스트 |
+| JSON-java (`org.json`) | Public Domain | 테스트 기준값 읽기 |
+| xterm.js 6.0.0 (npm, `tools/vt-reference`) | MIT | 차등 테스트 기준값 생성 |
 
 ## 4. 상표
 

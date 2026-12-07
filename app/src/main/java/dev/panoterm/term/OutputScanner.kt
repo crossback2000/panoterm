@@ -3,7 +3,7 @@ package dev.panoterm.term
 import java.util.Base64
 
 /**
- * Watches the raw output stream (independently of the WebView, so it also
+ * Watches the raw output stream (independently of the terminal view, so it also
  * works while the app is in the background) for:
  *  - BEL (0x07) outside of OSC strings  → Claude Code "terminal_bell" notifications
  *  - OSC 9 ; text                       → iTerm2-style notification (Claude Code "iterm2" channel)

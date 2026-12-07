@@ -38,11 +38,10 @@ private data class Notice(val name: String, val license: String, val copyright: 
 
 private val NOTICES = listOf(
     Notice("D2Coding font 1.4.0", "SIL Open Font License 1.1", "© 2015 NAVER Corporation", "D2Coding.OFL.txt"),
-    Notice("xterm.js 6.0.0", "MIT", "© The xterm.js authors, SourceLair, Christopher Jeffrey", "xterm.LICENSE.txt"),
-    Notice("@xterm/addon-fit 0.11.0", "MIT", "© The xterm.js authors", "xterm-addon-fit.LICENSE.txt"),
-    Notice("@xterm/addon-unicode11 0.9.0", "MIT", "© The xterm.js authors", "xterm-addon-unicode11.LICENSE.txt"),
-    Notice("@xterm/addon-web-links 0.12.0", "MIT", "© The xterm.js authors", "xterm-addon-web-links.LICENSE.txt"),
-    Notice("@xterm/addon-webgl 0.19.0", "MIT", "© The xterm.js authors", "xterm-addon-webgl.LICENSE.txt"),
+    // The terminal emulator is a Kotlin port of xterm.js code (MIT): its notices stay.
+    Notice("xterm.js 6.0.0 (terminal emulator, ported to Kotlin)", "MIT", "© The xterm.js authors, SourceLair, Christopher Jeffrey", "xterm.LICENSE.txt"),
+    Notice("@xterm/addon-unicode11 0.9.0 (character width tables)", "MIT", "© The xterm.js authors", "xterm-addon-unicode11.LICENSE.txt"),
+    Notice("@xterm/addon-web-links 0.12.0 (link detection, ported)", "MIT", "© The xterm.js authors", "xterm-addon-web-links.LICENSE.txt"),
     Notice("Tailscale (tsnet)", "BSD-3-Clause", "© 2020 Tailscale Inc & contributors", "tailscale.LICENSE.txt"),
     Notice("wireguard-go", "MIT", "© WireGuard LLC", "wireguard-go.LICENSE.txt"),
     Notice("Go standard library", "BSD-3-Clause", "© 2009 The Go Authors", "go.LICENSE.txt"),
@@ -71,7 +70,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(open?.first ?: stringResource(R.string.settings_licenses)) },
                 navigationIcon = {
-                    TextButton(onClick = { if (open != null) open = null else onBack() }) { Text("←") }
+                    BackButton { if (open != null) open = null else onBack() }
                 },
             )
         },

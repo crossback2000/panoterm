@@ -27,8 +27,8 @@ android {
         minSdk = 31
         targetSdk = 37
         // -PvCode / -PvName only for local update testing.
-        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10330
-        versionName = (project.findProperty("vName") as String?) ?: "1.3.30"
+        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10700
+        versionName = (project.findProperty("vName") as String?) ?: "1.7.0"
         ndk {
             abiFilters += "arm64-v8a" // Galaxy S25 Ultra
             // -PwithX86 adds the emulator ABI to any build type (local testing only).
@@ -87,6 +87,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // TerminalViewRenderTest loads the bundled font from assets.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -97,6 +102,15 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// VT differential fuzzing (see app/src/test/java/dev/panoterm/term/vt/VtDifferentialTest.kt): the
+// case directory is a test input, so a new fuzz run is not skipped as up to date.
+tasks.withType<Test>().configureEach {
+    val fuzzDir = System.getenv("VT_FUZZ_DIR") ?: ""
+    inputs.property("vtFuzzDir", fuzzDir)
+    if (fuzzDir.isNotEmpty()) inputs.dir(fuzzDir).withPropertyName("vtFuzzCases").optional()
+    maxHeapSize = "2g"
+}
+
 dependencies {
     // Built by scripts/build-core.ps1 (gomobile bind of ../core)
     implementation(files("libs/core.aar"))
@@ -105,6 +119,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    // Rounded icon set for bars and menus; R8 keeps only the icons used.
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
@@ -113,4 +129,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (android.jar only has stubs): reads the VT test fixtures.
+    testImplementation("org.json:json:20250517")
+    // Renders TerminalView with Android's real graphics stack on the JVM (TerminalViewRenderTest).
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }

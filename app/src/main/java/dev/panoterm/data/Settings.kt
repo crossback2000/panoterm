@@ -15,7 +15,15 @@ class Settings(ctx: Context) {
         OFF(R.string.toggle_off),
     }
 
+    /** App and terminal colors. */
+    enum class ThemeMode(@androidx.annotation.StringRes val label: Int) {
+        SYSTEM(R.string.theme_system),
+        DARK(R.string.theme_dark),
+        LIGHT(R.string.theme_light),
+    }
+
     data class Values(
+        val theme: ThemeMode = ThemeMode.DARK,
         val biometricLock: Boolean = false,
         /** Ask for biometrics before opening a new SSH session (using a key). */
         val keyAuth: Boolean = false,
@@ -30,6 +38,8 @@ class Settings(ctx: Context) {
         val notifyOnBell: Boolean = true,
         /** Approve (1 / 2 / Esc) or reply from the notification, without opening the app. */
         val notifyActions: Boolean = true,
+        /** Notify when Claude finishes a turn that took a while (read from its screen; no server-side hook needed). */
+        val notifyOnDone: Boolean = true,
         /**
          * Let the server set the phone clipboard (OSC 52, e.g. tmux set-clipboard). Off by default:
          * any output (`cat` of a downloaded file, a log) could silently replace the clipboard.
@@ -42,8 +52,6 @@ class Settings(ctx: Context) {
         val autocomplete: Boolean = true,
         /** Status tabs under the top bar: which session / tmux window is working or waiting. */
         val agentTabs: Boolean = true,
-        /** Terminal renderer: auto (WebGL on hardware GPU, else DOM) | webgl | dom. */
-        val renderer: String = "auto",
         val updateCheck: Boolean = true,
         /** Download and install new releases automatically (installs only when no session is open). */
         val autoUpdate: Boolean = true,
@@ -60,6 +68,7 @@ class Settings(ctx: Context) {
     val current: Values get() = _values.value
 
     private fun load() = Values(
+        theme = runCatching { ThemeMode.valueOf(prefs.getString("theme", null) ?: "") }.getOrDefault(ThemeMode.DARK),
         biometricLock = prefs.getBoolean("biometricLock", false),
         keyAuth = prefs.getBoolean("keyAuth", false),
         capsAsCtrl = prefs.getBoolean("capsAsCtrl", false),
@@ -69,6 +78,7 @@ class Settings(ctx: Context) {
             .getOrDefault(HangulToggle.SHIFT_SPACE),
         notifyOnBell = prefs.getBoolean("notifyOnBell", true),
         notifyActions = prefs.getBoolean("notifyActions", true),
+        notifyOnDone = prefs.getBoolean("notifyOnDone", true),
         remoteClipboard = prefs.getBoolean("remoteClipboard", false),
         keepScreenOn = prefs.getBoolean("keepScreenOn", true),
         approvalOverlay = prefs.getBoolean("approvalOverlay", true),
@@ -76,7 +86,6 @@ class Settings(ctx: Context) {
         autocomplete = prefs.getBoolean("autocomplete", true),
         agentTabs = prefs.getBoolean("agentTabs", true),
         // "canvas" was removed with xterm.js 6: such a saved choice becomes auto.
-        renderer = prefs.getString("renderer", "auto")!!.let { if (it == "canvas") "auto" else it },
         updateCheck = prefs.getBoolean("updateCheck", true),
         autoUpdate = prefs.getBoolean("autoUpdate", true),
         updateWifiOnly = prefs.getBoolean("updateWifiOnly", true),
@@ -105,6 +114,7 @@ class Settings(ctx: Context) {
     fun update(f: (Values) -> Values) {
         val v = f(_values.value)
         prefs.edit {
+            putString("theme", v.theme.name)
             putBoolean("biometricLock", v.biometricLock)
             putBoolean("keyAuth", v.keyAuth)
             putBoolean("capsAsCtrl", v.capsAsCtrl)
@@ -113,13 +123,13 @@ class Settings(ctx: Context) {
             putString("hangulToggle", v.hangulToggle.name)
             putBoolean("notifyOnBell", v.notifyOnBell)
             putBoolean("notifyActions", v.notifyActions)
+            putBoolean("notifyOnDone", v.notifyOnDone)
             putBoolean("remoteClipboard", v.remoteClipboard)
             putBoolean("keepScreenOn", v.keepScreenOn)
             putBoolean("approvalOverlay", v.approvalOverlay)
             putBoolean("twoFingerEsc", v.twoFingerEsc)
             putBoolean("autocomplete", v.autocomplete)
             putBoolean("agentTabs", v.agentTabs)
-            putString("renderer", v.renderer)
             putBoolean("updateCheck", v.updateCheck)
             putBoolean("autoUpdate", v.autoUpdate)
             putBoolean("updateWifiOnly", v.updateWifiOnly)

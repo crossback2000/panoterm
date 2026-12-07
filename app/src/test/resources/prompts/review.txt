@@ -1,0 +1,11 @@
+──────────────────────────────────────────────────────────────────────────
+←  ☒ Fruits  ✔ Submit  →
+
+Review your answers
+
+ ● Which fruits do you like?
+   → Banana
+
+❯ 1. Submit answers
+  2. Cancel
+

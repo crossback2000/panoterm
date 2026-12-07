@@ -91,7 +91,7 @@ fun KeysScreen(app: App, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.ssh_keys)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
+                navigationIcon = { BackButton(onBack) },
             )
         },
     ) { pad ->

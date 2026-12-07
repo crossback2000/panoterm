@@ -1,5 +1,9 @@
 package dev.panoterm.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -40,15 +44,15 @@ import androidx.compose.ui.unit.sp
 import dev.panoterm.R
 import dev.panoterm.term.SearchHit
 import dev.panoterm.term.TermSession
-import dev.panoterm.term.TerminalWebView
+import dev.panoterm.term.TerminalView
 import dev.panoterm.term.TmuxSearch
 import java.util.concurrent.Executors
 
 /**
  * Scrollback search. Inside tmux the history is tmux's, so tmux's copy-mode search does the work
- * (see [TmuxSearch]); otherwise the page searches xterm's own buffer. Main thread only.
+ * (see [TmuxSearch]); otherwise the terminal searches its own buffer. Main thread only.
  */
-class ScrollbackSearch(private val session: TermSession, private val view: () -> TerminalWebView) {
+class ScrollbackSearch(private val session: TermSession, private val view: () -> TerminalView) {
     /** Matches of the last search; null before the first one. */
     var count by mutableStateOf<Int?>(null)
         private set
@@ -125,16 +129,16 @@ fun SearchBar(search: ScrollbackSearch, onClose: () -> Unit) {
     }
 
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF15151A)).height(44.dp).padding(start = 10.dp),
+        Modifier.fillMaxWidth().background(pano.bar).height(44.dp).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = Color.Gray, fontSize = 15.sp)
+            if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = pano.dim, fontSize = 15.sp)
             BasicTextField(
                 value = query,
                 onValueChange = { query = it.replace("\n", "") },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                textStyle = TextStyle(color = pano.fg, fontSize = 15.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { enter(shift = false) }),
@@ -157,21 +161,16 @@ fun SearchBar(search: ScrollbackSearch, onClose: () -> Unit) {
                     search.index >= 0 -> "${search.index + 1}/$n"
                     else -> pluralStringResource(R.plurals.count_lines, n, n)
                 },
-                color = if (n == 0) Color(0xFFFF8A80) else Color.LightGray, fontSize = 13.sp,
+                color = if (n == 0) pano.error else pano.dim, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
-        BarButton("▲", stringResource(R.string.search_older)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = true) }
-        BarButton("▼", stringResource(R.string.search_newer)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = false) }
-        BarButton("✕", stringResource(R.string.close), onClose)
+        BarButton(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.search_older)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = true) }
+        BarButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.search_newer)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = false) }
+        BarButton(Icons.Rounded.Close, stringResource(R.string.close), onClose)
     }
 }
 
 @Composable
-private fun BarButton(label: String, description: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.height(44.dp).widthIn(min = 40.dp).semantics { contentDescription = description },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-    ) { Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp) }
-}
+private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) =
+    ToolIcon(icon, description, onClick = onClick)

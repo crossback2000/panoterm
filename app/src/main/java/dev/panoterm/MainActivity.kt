@@ -24,6 +24,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -31,8 +36,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,7 +58,9 @@ import dev.panoterm.term.KeyAuthPrompt
 import dev.panoterm.term.TermSession
 import dev.panoterm.term.Prompts
 import dev.panoterm.term.TerminalInputView
+import dev.panoterm.data.Settings
 import dev.panoterm.ui.HostEditScreen
+import dev.panoterm.ui.pano
 import dev.panoterm.ui.HostKeyDialog
 import dev.panoterm.ui.HostListScreen
 import dev.panoterm.ui.KeysScreen
@@ -70,8 +78,6 @@ sealed interface Screen {
     data object Snippets : Screen
     data class EditHost(val id: String?, val prefill: Host? = null) : Screen
     data class Terminal(val sessionId: String) : Screen
-    /** [back]: where ← returns (settings, or the terminal it was opened from). */
-    data class BugReport(val back: Screen = Settings, val screenshot: Boolean = false) : Screen
 }
 
 class MainActivity : FragmentActivity() {
@@ -164,11 +170,23 @@ class MainActivity : FragmentActivity() {
         // A share is handled once, not again when the Activity is recreated.
         if (savedInstanceState == null) handleShare(intent)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val themeMode = App.instance.settings.values.collectAsState().value.theme
+            val light = when (themeMode) {
+                Settings.ThemeMode.LIGHT -> true
+                Settings.ThemeMode.DARK -> false
+                Settings.ThemeMode.SYSTEM -> !isSystemInDarkTheme()
+            }
+            LaunchedEffect(light) {
+                val bar = if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+            }
+            dev.panoterm.ui.PanoTheme(light) {
+              run {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
+                        .background(pano.screen)
                         // The keyboard is left out here: the terminal moves with the keyboard
                         // animation itself (TerminalScreen); other screens pad for it in AppRoot.
                         .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
@@ -182,6 +200,7 @@ class MainActivity : FragmentActivity() {
                     }
                     if (isLocked) LockScreen { authenticate() } else AppRoot(this@MainActivity)
                 }
+              }
             }
         }
     }
@@ -225,7 +244,6 @@ class MainActivity : FragmentActivity() {
         }
         val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         if (uris.isEmpty() && text.isNullOrBlank()) return
-        dev.panoterm.diag.DiagLog.i("share", "received ${uris.size} file(s)${if (text != null) " + text" else ""}")
         pendingShare.value = Incoming(uris, text)
     }
     private fun handleIntent(i: Intent?) {
@@ -261,7 +279,7 @@ class MainActivity : FragmentActivity() {
      *
      * RestrictedApi is a false positive: dispatchKeyEvent is public Activity API; lint trips on
      * androidx.core's ComponentActivity override being marked @RestrictTo. The alternatives
-     * (onKeyDown, Compose onPreviewKeyEvent) run after the focused WebView/Compose node has
+     * (onKeyDown, Compose onPreviewKeyEvent) run after the focused terminal view/Compose node has
      * already taken Tab/arrows, so they can't replace this.
      */
     @SuppressLint("RestrictedApi")
@@ -274,6 +292,7 @@ class MainActivity : FragmentActivity() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) t.toggleCtrl()
                 return true
             }
+            if (event.action == KeyEvent.ACTION_DOWN) t.reclaimKeyboard()
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (t.handleHardwareKey(event)) {
                     consumedDown.add(event.keyCode)
@@ -297,7 +316,8 @@ class MainActivity : FragmentActivity() {
      * GestureBackNavigation is a false positive: this isn't back handling (that goes through
      * BackHandler / OnBackPressedDispatcher). OnBackPressedCallback can't tell which device sent
      * BACK, so it can't keep keyboard Esc and the back gesture apart; the KeyEvent can.
-     * Hardware keyboard keys still arrive as KeyEvents with predictive back enabled.
+     * This needs predictive back off for the Activity (enableOnBackInvokedCallback="false" in
+     * the manifest): with it on, the system takes BACK before dispatchKeyEvent sees it.
      */
     @SuppressLint("GestureBackNavigation")
     private fun backAsEscape(e: KeyEvent): KeyEvent? {
@@ -316,12 +336,24 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("🔒 PanoTerm", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Button(onClick = onUnlock) { Text(stringResource(R.string.unlock)) }
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(72.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Lock, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp),
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.size(20.dp))
+        Text("PanoTerm", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineSmall)
+        androidx.compose.foundation.layout.Spacer(Modifier.size(28.dp))
+        Button(onClick = onUnlock, modifier = Modifier.height(48.dp).widthIn(min = 180.dp)) { Text(stringResource(R.string.unlock)) }
     }
 }
 
@@ -363,16 +395,9 @@ private fun AppRoot(activity: MainActivity) {
     BackHandler(enabled = screen != Screen.Hosts) {
         screen = when (val s = screen) {
             Screen.Licenses, Screen.KeyBarEditor, Screen.Snippets -> Screen.Settings
-            is Screen.BugReport -> s.back
             else -> Screen.Hosts
         }
     }
-    // The app died last time: offer a report once (the crash stays saved until sent or dismissed).
-    var crashOffer by remember { mutableStateOf(dev.panoterm.diag.DiagLog.pendingCrash() != null) }
-    if (crashOffer) dev.panoterm.ui.CrashDialog(
-        onReport = { crashOffer = false; screen = Screen.BugReport(Screen.Hosts) },
-        onDismiss = { crashOffer = false; dev.panoterm.diag.DiagLog.clearCrash() },
-    )
 
     Box(if (screen is Screen.Terminal) Modifier.fillMaxSize() else Modifier.fillMaxSize().imePadding()) {
     when (val s = screen) {
@@ -391,10 +416,8 @@ private fun AppRoot(activity: MainActivity) {
             onLicenses = { screen = Screen.Licenses },
             onKeyBar = { screen = Screen.KeyBarEditor },
             onSnippets = { screen = Screen.Snippets },
-            onBugReport = { screen = Screen.BugReport() },
             onBack = { screen = Screen.Hosts },
         )
-        is Screen.BugReport -> dev.panoterm.ui.BugReportScreen(app, s.screenshot) { screen = s.back }
         Screen.Licenses -> LicensesScreen(onBack = { screen = Screen.Settings })
         Screen.KeyBarEditor -> dev.panoterm.ui.KeyBarEditorScreen(app) { screen = Screen.Settings }
         Screen.Snippets -> dev.panoterm.ui.SnippetsEditorScreen(app) { screen = Screen.Settings }
@@ -409,10 +432,6 @@ private fun AppRoot(activity: MainActivity) {
                     app = app, session = session, activity = activity,
                     onBack = { screen = Screen.Hosts },
                     onSwitch = { screen = Screen.Terminal(it.id) },
-                    // Capture the terminal as it is now, for the report.
-                    onBugReport = {
-                        dev.panoterm.diag.Attachments.captureScreen(activity) { ok -> screen = Screen.BugReport(s, screenshot = ok) }
-                    },
                 )
             }
         }

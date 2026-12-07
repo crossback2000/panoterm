@@ -2,230 +2,262 @@
 
 [한국어](README.md) | **English**
 
-PanoTerm is an Android SSH client built for running AI coding agents such as Claude Code from a phone. It embeds a Tailscale node so you can reach servers on your tailnet without a separate VPN, and it is designed to make wide terminal output (tables, long logs) readable on a phone screen.
+> An Android SSH client for running AI coding agents: built-in Tailscale, native terminal, local-only data
 
-- **License**: MIT (open source)
-- **Platform**: Android 12 (API 31) or later, arm64
-- **UI languages**: Korean, English (chosen by the device setting or in the app)
-- **Distribution**: [GitHub Releases](../../releases) — signed APK with in-app automatic updates
-
-No ads, payments, accounts, cloud sync or usage analytics. All data stays on the device.
+| Item | Details |
+|---|---|
+| Platform | Android 12 (API 31) or later, arm64-v8a |
+| UI languages | English, Korean |
+| License | [MIT](LICENSE) |
+| Distribution | [GitHub Releases](../../releases) (signed APK, in-app auto-update) |
+| Related documents | [Design](DESIGN.en.md) · [Security policy](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.en.md) |
 
 ---
 
 ## Contents
 
-1. [Features](#features)
-2. [Architecture](#architecture)
-3. [Security](#security)
-4. [Installation and setup](#installation-and-setup)
-5. [Recommended server configuration](#recommended-server-configuration)
-6. [Keyboard and shortcuts](#keyboard-and-shortcuts)
-7. [Update policy](#update-policy)
-8. [Building from source](#building-from-source)
-9. [CI/CD and release process](#cicd-and-release-process)
-10. [Project layout](#project-layout)
-11. [Known limitations](#known-limitations)
-12. [License and trademarks](#license-and-trademarks)
+1. [Overview](#1-overview)
+2. [System requirements](#2-system-requirements)
+3. [Features](#3-features)
+4. [Architecture](#4-architecture)
+5. [Security and privacy](#5-security-and-privacy)
+6. [Installation and setup](#6-installation-and-setup)
+7. [Recommended server configuration](#7-recommended-server-configuration)
+8. [Keyboard and shortcuts](#8-keyboard-and-shortcuts)
+9. [Update policy](#9-update-policy)
+10. [Developer guide](#10-developer-guide)
+11. [CI/CD and release management](#11-cicd-and-release-management)
+12. [Project layout](#12-project-layout)
+13. [Known limitations](#13-known-limitations)
+14. [Support policy](#14-support-policy)
+15. [License and trademarks](#15-license-and-trademarks)
 
 ---
 
-## Features
+## 1. Overview
 
-### Readable wide output
+PanoTerm is an Android SSH client for running AI coding agents such as Claude Code from a phone. It embeds a Tailscale node, so it reaches servers on your tailnet without a separate VPN, and it is designed to make wide terminal output, such as tables and long logs, readable on a phone screen.
+
+### Key capabilities
+
+| Area | What it provides |
+|---|---|
+| **Readability** | Pinch zoom sets the font size and column count; the bundled D2Coding font keeps tables with Korean text aligned |
+| **Connectivity** | Built-in Tailscale (no VPN slot used), automatic tmux attach, keepalive and automatic reconnect |
+| **Agent operations** | Choice buttons, activity tabs, work finished notifications, replies from notifications, prompt composer, autocomplete |
+| **Security** | Keys kept in Android Keystore / StrongBox, host key verification (TOFU), signature- and hash-verified updates |
+| **Privacy** | No account, ads, payments, cloud sync or usage analytics. All data stays on the device |
+
+---
+
+## 2. System requirements
+
+| Category | Requirement |
+|---|---|
+| Client OS | Android 12 (API 31) or later |
+| CPU architecture | arm64-v8a (32-bit devices are not supported) |
+| Network | A Tailscale tailnet, or an SSH server reachable directly (public IP, same LAN) |
+| Server | OpenSSH-compatible SSH server. tmux recommended (the app offers to install it) |
+| Per-app language | Android 13 or later (Android 12 follows the device language) |
+| Recommended peripheral | Bluetooth hardware keyboard (verified with Logitech K380) |
+
+---
+
+## 3. Features
+
+### 3.1 Readability
 
 | Feature | Description |
 |---|---|
-| **Wide view** (`↔`) | Tells the server the terminal is 120, 160 or 200 columns wide, draws it at a readable font size, and lets you pan sideways. Tables and aligned output never wrap. |
-| **Table lens** (`▦`) | Finds box-drawing tables (thin, heavy and double lines) and Markdown tables on screen and in the scrollback, and shows them as native tables with a frozen first column, horizontal scrolling and Markdown copy. |
-| **Reader mode** (`📖`) | Shows the agent's last reply in large type; tables are unfolded into `▸ field: value` lists per row. |
-| **Search output** (`🔍`) | Finds text in past output and jumps to it (▲ older, ▼ newer). Inside tmux it searches tmux's whole history with tmux's copy-mode search. An all-lowercase query ignores case. |
-| **Bundled D2Coding font** | Hangul is exactly two Latin cells wide, so tables mixing Korean text stay aligned. |
-| **GPU rendering** | Renders with WebGL by default and falls back to DOM on devices without it. Pixel-smooth inertial scrolling. |
+| **Font size** | Pinch to change the font size between 5 and 32; the number of columns that fit the screen changes with it. The size is saved per host. Wide tables and command output fit more columns in landscape. |
+| **Find in output** (`🔍`) | Searches past output and jumps to each match (▲ previous, ▼ next). Inside tmux it searches tmux's whole history with tmux's copy-mode search. All-lowercase queries are case-insensitive. |
+| **Built-in D2Coding font** | Korean characters are exactly two columns wide, so tables mixing Korean and Latin text stay aligned. |
+| **Native terminal** | A terminal emulator written in Kotlin draws the screen directly with Canvas. Screens are interpreted exactly as xterm.js 6.0.0 does, and the display keeps up with heavy output. Box-drawing characters are drawn as shapes rather than font glyphs, so lines join without gaps. Pixel-smooth inertial scrolling. |
 
-### AI agent workflow
+### 3.2 AI agent workflow
 
-- **Approval buttons**: when a prompt such as "Do you want to proceed?" appears, large buttons (1 / 2 / 3 / Esc) are shown.
+- **Choice buttons**: when Claude Code asks for permission ("Do you want to proceed?") or asks any question with choices, a bar of numbered buttons (1 / 2 / 3 … / Esc) appears below the terminal, so one tap answers without the keyboard. In multiple-choice questions the numbers toggle the checkboxes and **Next →** moves on to submitting. Can be turned off in settings.
 - **Activity tabs**: each session and tmux window shows working (blue), waiting for input or approval (orange) or idle (green); tap to switch.
-- **Notifications**: an Android notification when the agent waits for input while you are in another app (Claude Code hook, terminal bell, or an approval prompt on screen).
-- **Answer from notifications**: when an approval prompt is open, pick a choice with the notification's buttons (1 / 2 / 3 or Esc); otherwise send a prompt from its reply box. Works only on an unlocked phone, and nothing is sent if the screen changed after the notification.
-- **Write prompt** (`✎`): write and edit a long, multi-line prompt in a normal text box, then send it in one go. Unsent text stays as the host's draft; sent prompts can be reused from the recent list (30).
-- **Autocomplete**: suggests `/` commands in the Claude prompt, custom commands (`~/.claude/commands`), skills, `@` files and `cd` paths in the shell. Server lookups run on a separate SSH channel and never mix with terminal input.
-- **Smart selection**: long-press Claude's input box to select everything typed there; it copies without the `❯` and the line breaks Claude added to fit the width. In the output, a long-press selects a word and the toolbar grows it: **Select sentence → Select paragraph → Select message → Select all**; a message copies without the `●`/`⎿` marks and indent. Drag the **handles** at either end to move the start or end (a magnifier shows the text under it, with a caret marking the moving end); dragging to the top or bottom edge scrolls, and dragging to the left or right edge reaches the first or last column.
+- **Notifications**: while you are in another app, an Android notification tells you when the agent is waiting (Claude Code hook, terminal bell, choices on screen).
+- **Work finished notifications**: when Claude finishes something that took more than 15 seconds, you get a notification. It is read from Claude's working indicator on screen (spinner, "esc to interrupt"), so no server-side hook is needed. Nothing is sent twice when an approval prompt or a hook notification has already told you.
+- **Reply from notifications**: when choices are on screen, pick one with the notification's buttons (1 / 2 / 3 or Esc); otherwise send a prompt from the notification's reply field. Multiple-choice questions are answered in the app. Works only while the device is unlocked, and nothing is sent if the screen changed after the notification.
+- **Focus reporting**: while the terminal is on screen and the app is in the foreground, the running program is told it has focus.
+- **Prompt composer** (`✎`): write and edit a long prompt over several lines in a normal text field, then send it at once. Unsent text stays as a per-host draft, and sent prompts can be reused from the recent history (30 entries).
+- **Autocomplete**: suggests `/` commands in Claude's input box, user commands (`~/.claude/commands`), skills, `@` files and `cd` paths in the shell. Server lookups run on a separate SSH channel and never mix with terminal input.
+- **Smart selection**: a long press on Claude's input box selects everything typed and copies it without the `❯` and the line breaks added for the screen width. In output, select a word and widen it from the toolbar: **sentence → paragraph → answer → all**; answers are copied without the `●`/`⎿` markers and indentation. **Handles** at both ends move the start and end separately, with a magnifier showing the boundary while you drag. Dragging to the top or bottom edge scrolls; dragging to the left or right edge reaches the first or last cell of the line.
 - **Command palette** (`⚡`): sends commands such as `/compact`, `/clear` or `claude --continue` in one tap. The list is editable.
-- **File browser** (`📁`): an SFTP browser that opens in the terminal's current folder, with a syntax-highlighted viewer and a simple editor. It asks before overwriting a file that changed on the server, saves by atomic replace, and opens `.env` files with values masked. Long-press a file to **save it to the phone**; files it can't show (binary, too large) can be saved and opened with another app.
-- **Image and file hand-off** (`🖼`, `📎`): uploads photos or any files (PDF, log, zip…), several at once, to `~/.cache/panoterm/` on the server and types its path into the prompt. Files of any size are streamed, with a progress bar and a cancel button. Uploads are removed after 7 days.
-- **Share to PanoTerm**: pick "Share → PanoTerm" in the gallery, a file manager or the browser to upload into an open session and type the path (shared text is pasted). With one session it goes straight there; with several you pick one (the last viewed is on top); with none you pick a host to connect to.
-- **Port-forward preview**: opens a dev server on the server (e.g. `localhost:3000`) in the phone browser. Closes by itself after 30 minutes unused.
+- **File browser** (`📁`): an SFTP browser that opens in the terminal's current folder, with a syntax-highlighting viewer and a simple editor. It asks before overwriting a file that changed on the server, saves by atomic replacement and opens `.env` files with values masked. Long-press a file to **save it to the phone**.
+- **Images and files** (`🖼`, `📎`): upload photos or any files (PDF, logs, zip, …), several at once, to `~/.cache/panoterm/` on the server and insert their paths into the prompt. No size limit (sent in chunks) and cancellable from the progress bar. Uploaded files are deleted after 7 days.
+- **Share to PanoTerm**: choose "Share → PanoTerm" in the gallery, a file manager or a browser to upload into an open session and insert the path (text is pasted as is).
+- **Port forwarding preview**: open a development server on the server (e.g. `localhost:3000`) in the phone's browser. Traffic goes through the open SSH connection, so it works for servers reached over Tailscale; it is unavailable if the server's `sshd_config` sets `AllowTcpForwarding no`. Closes automatically after 30 minutes without use.
 
-### Connectivity and session continuity
+### 3.3 Connections and sessions
 
-- **Embedded Tailscale** (tsnet, userspace): does not take the Android VPN slot, so it works alongside other VPNs. After login, add hosts straight from the tailnet device list.
-- **Direct connections**: turn off "Connect over Tailscale (tailnet)" in the host editor to reach a public IP or a server on the same Wi-Fi (e.g. `192.168.0.10`) without Tailscale. Host key checks and authentication work the same way.
-- **tmux auto-attach**: attaches to the configured tmux session on connect. If tmux is missing, it can install it with the server's package manager (apt, dnf, yum, pacman, zypper, apk, brew, pkg).
-- **Keepalive and auto-reconnect**: probes every 15 seconds and treats the link as lost only after 3 consecutive unanswered probes (like OpenSSH `ServerAliveCountMax`). Reconnects with exponential backoff after network changes or drops.
-- **Background operation**: a foreground service and wake lock are held only while sessions are open.
-- **Home-screen shortcuts** for frequently used hosts.
+- **Built-in Tailscale** (tsnet, userspace): does not use Android's VPN slot, so it works alongside other VPNs. After signing in you can add hosts straight from the tailnet device list.
+- **Direct connections**: turn off "Connect via Tailscale (tailnet)" for a host to reach a server on a public IP or the same Wi-Fi without Tailscale. Host key checks and authentication work the same.
+- **Automatic tmux attach**: connecting attaches to the configured tmux session. tmux is started detached from the login session, so work survives even when the server kills user processes on logout (`KillUserProcesses=yes`). If tmux is missing, the app finds the package manager (apt, dnf, yum, pacman, zypper, apk, brew, pkg) and helps install it.
+- **Keepalive and reconnect**: the connection is checked every 15 seconds and treated as lost only after 3 missed replies in a row (as OpenSSH's `ServerAliveCountMax`). When the network changes or drops, it reconnects with exponential backoff; when login is refused it does not retry, to avoid account lockouts.
+- **Background**: a foreground service and wake lock are held only while a session is open.
+- **Home screen shortcuts** for frequently used hosts.
 
-### Input
+### 3.4 Input
 
-- The phone keyboard composes text exactly as in a normal text field; only committed text is sent to the server. Samsung Keyboard, Gboard, Cheonjiin and Japanese input all follow the same rules.
-- Bluetooth hardware keyboard shortcuts (tuned for the Logitech K380), CapsLock as Ctrl, volume key as Ctrl.
-- The on-screen key row is configurable, and the editor explains what each key does.
+- The phone keyboard composes text exactly as in a normal text field, and only committed text is sent to the server. Samsung Keyboard, Gboard, Cheonjiin and Japanese input follow the same rules.
+- Bluetooth hardware keyboard shortcuts, CapsLock→Ctrl and volume key→Ctrl. The hardware Esc key always goes to the terminal and never leaves the session.
+- Mouse and touchpad wheel scroll the scrollback (3 lines a notch). Programs with mouse mode on, such as tmux `mouse on` or vim, receive the wheel events directly; full-screen programs without scrollback, such as `less`, `man` or `git log`, receive ↑/↓ keys.
+- Inside tmux, swiping up scrolls tmux's history (copy mode). Typing then leaves copy mode on its own and the input goes through. Programs that handle the mouse themselves (such as Claude Code's full-screen mode) scroll on their own.
+
+### 3.5 Theme
+
+- Settings → Theme: follow system, dark (default) or light. The app and the terminal change together.
+- The light terminal uses 16 colors tuned for a white background (based on GitHub Light). Programs that ask for the background color (OSC 11) get the current theme's.
+- Claude Code has its own color setting: match it with `/theme` inside Claude.
+- The on-screen key bar can be reordered and customized, with a description for each key in the editor.
 
 ---
 
-## Architecture
+## 4. Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ Android app (Kotlin, Jetpack Compose)                        │
-│  ├─ UI · keyboard input (ImeMirror) · notifications · service │
-│  ├─ Terminal rendering: xterm.js (WebView, WebGL/DOM)         │
+│ Android app (Kotlin, Jetpack Compose)                         │
+│  ├─ UI · key input (ImeMirror) · notifications · fg service   │
+│  ├─ Terminal: Kotlin emulator (xterm.js 6 port) + Canvas      │
 │  └─ Key storage: Android Keystore (StrongBox / TEE)           │
 │                    ↕ JNI (gomobile bind)                      │
 │ Go core (core.aar)                                            │
-│  ├─ tsnet           embedded Tailscale (userspace networking) │
+│  ├─ tsnet           built-in Tailscale (userspace networking) │
 │  ├─ x/crypto/ssh    SSH sessions, PTY, keepalive, forwarding  │
-│  └─ pkg/sftp        file browser, uploads, atomic saves       │
+│  └─ pkg/sftp        file browser, upload/download, atomic save│
 └──────────────────────────────────────────────────────────────┘
 ```
 
-See [DESIGN.en.md](DESIGN.en.md) for the detailed design.
+The UI and the terminal are native Kotlin code; networking and SSH are handled by the Go core. Design decisions and their rationale are in [DESIGN.en.md](DESIGN.en.md).
 
 ---
 
-## Security
+## 5. Security and privacy
 
 | Area | Implementation |
 |---|---|
-| Authentication | SSH public-key authentication (recommended) and password authentication. Passwords are sent with the `password` and `keyboard-interactive` methods, and a rejected password is not sent again. |
-| Private keys, passwords | Ed25519 keys and host passwords are encrypted with an AES-GCM key held in Android Keystore and stored in app-private storage. |
-| Hardware keys | Optionally an EC P-256 key generated in StrongBox (or the TEE) that never leaves the chip. With "fingerprint on every use", the chip will not sign without biometric confirmation. |
-| Server verification | Host key fingerprints are confirmed on first connect (TOFU), with a warning if a key changes. |
-| App lock | Biometric confirmation can be required when opening the app and when opening a new session. |
-| Backup | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
-| Updates | A downloaded APK is installed only if its signing certificate matches the installed app and its SHA-256 matches the release metadata. |
-| Clipboard | Server-to-phone clipboard copy (OSC 52) is off by default. OSC 8 links show the real address and ask before opening. |
-| Data collection | No analytics or telemetry. The only outbound call besides your SSH traffic is the update check (GitHub API), which can be turned off. The activity log stays on the device; a bug report is reviewed and posted to GitHub by the user. |
+| Authentication | SSH public key (recommended) and password authentication. Passwords are sent with `password` and `keyboard-interactive`; a rejected password is not sent again. |
+| Private keys and passwords | Ed25519 keys and host passwords are encrypted with an Android Keystore AES-GCM key in app storage. |
+| Hardware keys | Optionally an EC P-256 key generated in StrongBox (TEE if unavailable) that never leaves the chip. With "Confirm with fingerprint on each use", nothing is signed without biometric authentication. |
+| Server verification | The host key fingerprint is confirmed on first connection (TOFU), with a warning if it changes. |
+| App lock | Biometric authentication can be required when opening the app and when opening a new session. |
+| Backups | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
+| Update integrity | A downloaded APK is installed only if its signing certificate matches the installed app and its SHA-256 hash matches the release. |
+| Clipboard and links | Server→phone clipboard (OSC 52) is off by default. OSC 8 links show the real address and ask for confirmation. |
+| Data collection | No analytics or telemetry. The only outbound request is the update check (GitHub API), which can be turned off in settings. |
+| Supply chain | CI actions are pinned to commit SHAs, the Gradle wrapper is verified as an official release, and Dependabot proposes dependency updates. |
 
-Please report security vulnerabilities privately through the repository's **Security tab → [Report a vulnerability](../../security/advisories/new)** instead of a public issue. Reports are visible only to the maintainers.
-
----
-
-## Installation and setup
-
-1. Download the latest `PanoTerm-x.y.z.apk` from [Releases](../../releases) and install it (allow installs from unknown sources).
-2. Tap **Tailscale login** and approve the device in the browser.
-3. Under **SSH keys**, generate a key and add the public key to `~/.ssh/authorized_keys` on the server. Skip this step to log in with just a username and password.
-4. In the tailnet device list, tap **+ Add**, choose the user and the login method (SSH key or password), and save.
-5. Confirm the server's host key fingerprint on first connect.
-
-**Language**: the app follows the device language (Korean for Korean, English otherwise). On Android 13+ you can change it under **Settings → Language** or in the system's per-app language setting.
-
-**Moving to a new phone**: Settings → Backup → Export saves hosts, keys, server fingerprints and commands into one encrypted file; import it on the new device.
+Please report security vulnerabilities privately as described in the [security policy](SECURITY.md), not in public issues.
 
 ---
 
-## Recommended server configuration
+## 6. Installation and setup
 
-### tmux
+1. Download the latest `PanoTerm-x.y.z.apk` from [Releases](../../releases) and install it ("Install unknown apps" must be allowed).
+2. Tap **Tailscale sign-in** and approve in the browser. Skip this if you only use direct connections.
+3. Under **SSH keys**, create a key and add its public key to `~/.ssh/authorized_keys` on the server. Skip this to sign in with a password only.
+4. Tap **+ Add** in the tailnet device list, set the user and sign-in method (SSH key or password) and save.
+5. Confirm the server's host key fingerprint on the first connection.
+
+**Language**: the app follows the device language (Korean if the device is in Korean, English otherwise). On Android 13 or later you can change it under **Settings → Language** or in the system's per-app language settings.
+
+**Moving to a new device**: Settings → Backup → Export saves hosts, keys, server fingerprints and the command list in one encrypted file; import it on the new device.
+
+---
+
+## 7. Recommended server configuration
+
+### 7.1 tmux
 
 `~/.tmux.conf`:
 
 ```
 set -g mouse on
 set -g extended-keys on          # pass extended keys such as Shift+Enter
-set -g set-clipboard on          # copy on the server to the phone clipboard (also enable it in the app)
+set -g set-clipboard on          # copy from the server to the phone clipboard (also enable it in the app)
 set -g allow-passthrough on      # let notification sequences through tmux
 set -g history-limit 50000
 set -ga update-environment MOBILE_TERM
 ```
 
-Besides the standard paths, tmux is looked up in Homebrew (`/opt/homebrew/bin`), linuxbrew, `~/.local/bin` and nix paths. If it is not found you get a plain shell, and the **Install tmux** button in the warning banner can install it. On Windows servers, run tmux inside WSL.
+Besides the standard paths, tmux is looked up in Homebrew (`/opt/homebrew/bin`), linuxbrew, `~/.local/bin` and nix paths. If it is not found, the app opens a plain shell and offers an **Install tmux** button in the warning banner. On Windows servers, run tmux inside WSL.
 
-### Claude Code
+### 7.2 Claude Code
 
-Connections from the app set `MOBILE_TERM=1`. Add this to `~/.claude/CLAUDE.md` to get narrow, phone-friendly answers:
+Connections from the app set `MOBILE_TERM=1`. Add the following to `~/.claude/CLAUDE.md` to get narrow answers on mobile:
 
 ```
 - If the environment variable MOBILE_TERM is set, I'm on a phone: avoid wide tables,
   prefer short bullet lists and keep lines under ~60 characters.
 ```
 
-### Notifications
+### 7.3 Notification hook
 
-Copy [`extras/claude-notify.sh`](extras/claude-notify.sh) to `~/.claude/` (`chmod +x`) and register it as a hook in `~/.claude/settings.json` as described in the file.
+Waiting, choice and work finished notifications work without any server setup. To receive Claude Code's own notification messages as well, copy [`extras/claude-notify.sh`](extras/claude-notify.sh) to `~/.claude/` (`chmod +x`) and register it as a hook in `~/.claude/settings.json` as described in the file.
 
 ---
 
-## Keyboard and shortcuts
+## 8. Keyboard and shortcuts
 
-Tuned for the Logitech K380. Lock Fn with Fn+Esc so F1–F12 work directly.
+Based on the Logitech K380. On the K380, Fn+Esc locks Fn so F1–F12 work directly.
 
 | Key | Action |
 |---|---|
 | Shift+Tab | Switch Claude Code mode (`ESC [ Z`) |
 | Shift+Enter, Alt+Enter | New line without sending |
 | Ctrl+Backspace | Delete word |
-| Shift+Space | Switch Korean/English (follows the phone keyboard's setting) |
+| Shift+Space | Switch input language (follows the phone keyboard's setting) |
 | Ctrl+Shift+V / C | Paste / copy |
-| Ctrl+Shift+F | Table lens |
-| Ctrl+Shift+R | Reader mode |
-| Ctrl+Shift+W | Toggle wide view |
 | Ctrl+Shift+P | Command palette |
-| Ctrl+Shift+K | Write prompt (Ctrl+Enter sends from the composer) |
+| Ctrl+Shift+K | Prompt composer (Ctrl+Enter sends from the composer) |
 | Ctrl+Shift+E | File browser (Ctrl+S saves while editing) |
-| Ctrl+Shift+S | Search output (Enter older match, Shift+Enter newer, Esc closes) |
+| Ctrl+Shift+S | Find in output (Enter previous, Shift+Enter next, Esc close) |
 | Ctrl+Alt+= / − | Font size |
-| Ctrl+Alt+T | Show/hide tmux key row |
+| Ctrl+Alt+T | Show/hide tmux key bar |
 | Ctrl+Tab | Next session |
-| CapsLock | Use as Ctrl (enable in Settings) |
+| CapsLock | Use as Ctrl (enable in settings) |
 
-Without a hardware keyboard, use the on-screen key row. The default set is Tab, Esc, cursor pad (`◀ ▶`), arrows, command palette, `/`, ⌫ and Enter. Under Settings → Edit on-screen key row you can add ⇧Tab, double Esc, ^C, Ctrl/Alt, symbol keys and more, and reorder them.
+Without a hardware keyboard, use the on-screen key bar. The default set is Tab, Esc, cursor pad (`◀ ▶`), arrow keys, command palette, `/`, ⌫ and Enter. Under Settings → Edit key bar you can add ⇧Tab, double Esc, ^C, Ctrl/Alt, symbol keys and more, and reorder them.
 
 ---
 
-## Update policy
+## 9. Update policy
 
-- The app checks GitHub releases when it opens (at most once every 6 hours).
-- With automatic updates on, new versions are downloaded and installed, on Wi-Fi only by default.
+- The app checks GitHub releases when opened (at most once every 6 hours).
+- With auto-update on, new versions are downloaded and installed. Downloads are Wi-Fi only by default.
 - If sessions are open, installation waits until they are all closed (installing restarts the app).
-- The first time, "Install unknown apps" must be allowed for PanoTerm.
-
-## Bug reports
-
-**Settings → Report a bug** (or **⋮ → Report a bug** in the terminal) opens a new GitHub issue with the environment and the app's recent activity log filled in. You see everything before it is sent, and the issue is posted from your own GitHub account; the app itself sends nothing anywhere.
-
-- **Detailed log** (on by default): connects, disconnects and reconnects, Tailscale state and backend log, network changes, renderer fallbacks, notifications, updates, errors and finer-grained events. Up to about 8 MB, rotating, on the device.
-- Turning detailed logging off (in the bug report screen) keeps only state changes and errors, up to about 1 MB.
-- **Crashes**: the stack trace is saved, and the next start offers to report it.
-- **Hidden**: server addresses, host and user names, tmux session names, tailnet names and IP addresses, e-mail addresses, URLs, Tailscale keys and private keys. Terminal contents and typed commands are never recorded.
-- **Attachments**: GitHub does not take files through a link, so opening the issue saves the full report to `Downloads/PanoTerm` and the screenshot to `Pictures/PanoTerm`, and names them in the issue's attachment field. The user just picks the two files there.
-- **Screenshot**: opened from ⋮ in the terminal, the report captures the screen as it was. Nothing on it is hidden, so the preview lets the user leave it out.
+- The signing certificate and SHA-256 hash are verified before installation (see [section 5](#5-security-and-privacy)).
+- The first time, "Allow from this source" must be granted.
 
 ---
 
-## Building from source
+## 10. Developer guide
 
-### Requirements
+### 10.1 Build environment
 
 | Tool | Version |
 |---|---|
 | JDK | 17 |
-| Android SDK | platform `android-37.2`, build-tools 37.0.0 |
+| Gradle | 9.9.3 (wrapper included) |
+| Android Gradle Plugin | 9.5.3 |
+| Android SDK | platform `android-37.2`, build-tools 37.0.0 (compileSdk/targetSdk 37, minSdk 31) |
 | Android NDK | 30.0.16248370 (requires an x86_64 host) |
-| Go | as in `core/go.mod` (currently 1.27) |
+| Go | as in `core/go.mod` (currently 1.27.4) |
+| Node.js | only to regenerate emulator reference data (`tools/vt-reference`) |
 
-### Build
+### 10.2 Build
 
 ```bash
 bash scripts/build-core.sh        # Go core → app/libs/core.aar (Windows: scripts/build-core.ps1)
 ./gradlew assembleDebug           # debug build
-./gradlew assembleRelease         # release build (needs signing config)
+./gradlew assembleRelease         # release build (signing config required)
 ```
 
-Release signing is read from `~/.panoterm/keystore.properties` outside the repository (or the file named by `PANOTERM_KEYSTORE_PROPS`):
+Release signing settings are read from `~/.panoterm/keystore.properties` outside the repository (or the file named by `PANOTERM_KEYSTORE_PROPS`).
 
 ```
 storeFile=/path/to/release.jks
@@ -234,79 +266,115 @@ keyAlias=panoterm
 keyPassword=...
 ```
 
-### Tests
+### 10.3 Testing and quality
 
 ```bash
-cd core && go test ./...          # in-process SSH server: connect, keepalive, SFTP, forwarding
-./gradlew testDebugUnitTest       # input (IME), table detection, output scanning, backup crypto, ...
-node --test app/src/test/js/*.test.js   # table detection and reader mode (JavaScript)
+cd core && go test ./...                  # Go core: connect, keepalive, SFTP, forwarding against a test SSH server
+./gradlew testDebugUnitTest lintDebug     # Kotlin unit, differential and rendering tests + lint
 ```
 
-### Localization
+| Kind | Scope |
+|---|---|
+| Unit tests | Input (IME), key encoding, output detection, agent status, choice and working detection (captured real Claude Code screens), autocomplete, backup encryption, tmux commands and more |
+| Differential tests | The terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`) and link detection (`TermTextDifferentialTest`) are compared cell by cell with a JavaScript reference built on xterm.js 6.0.0, on fixed cases, recordings of real programs and fuzzed input |
+| Rendering tests | `TerminalView` is drawn with Android's graphics stack under Robolectric and checked |
+| Static analysis | Android lint. Any lint error fails CI (e.g. an API newer than minSdk) |
 
-UI strings live in `app/src/main/res/values/strings.xml` (English, default) and `values-ko/strings.xml` (Korean). To add a language, add `values-<language code>/strings.xml`; the Android 13+ per-app language list is generated at build time.
+Reference data for the differential tests is generated with [`tools/vt-reference`](tools/vt-reference/README.md). When you change emulator behavior, regenerate it and review the differences.
 
-### Third-party assets
+### 10.4 Localization
 
-xterm.js, D2Coding and license texts are checked in. Run `scripts/fetch-assets.ps1` when upgrading them, and `scripts/gen-go-licenses.ps1` when Go dependencies change.
+UI strings live in `app/src/main/res/values/strings.xml` (English, default) and `values-ko/strings.xml` (Korean). Add a language with `values-<language code>/strings.xml`; the per-app language list for Android 13 or later is generated at build time.
+
+### 10.5 Third-party assets
+
+D2Coding and the license texts are checked in. To change them run `scripts/fetch-assets.ps1`; when Go dependencies change, run `scripts/gen-go-licenses.ps1`. Follow the rules in [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md#5-rules-for-adding-dependencies) when adding a dependency.
 
 ---
 
-## CI/CD and release process
+## 11. CI/CD and release management
 
-| Workflow | Trigger | What it does |
+### 11.1 Pipelines
+
+| Workflow | Trigger | Jobs |
 |---|---|---|
-| `CI` | push to `main`, every PR | Go tests, JavaScript tests, Go core build, app unit tests, debug build. Uses no secrets, so it is safe for fork PRs. |
-| `Release` | `vX.Y.Z` tag | Signed APK build, signing-certificate check, SHA-256, GitHub release |
+| `CI` / test | push to `main`, every PR | Gradle wrapper validation, Go tests, Go core build, app unit tests, lint, debug build. Uses no secrets, so it is safe for PRs from forks. |
+| `CI` / emails | push to `main`, every PR | Checks that every new commit's author and committer email is a GitHub noreply address |
+| `Release` | `vX.Y.Z` tag | Signed APK build, signing certificate check, SHA-256, GitHub release |
 
-Release steps:
+### 11.2 Versioning
 
-1. Open a PR from a feature branch and merge into `main` once CI passes.
-2. Write `release-notes/vX.Y.Z.md`, bump the version in `app/build.gradle.kts`, and commit.
-3. `git tag vX.Y.Z && git push origin vX.Y.Z` → the `Release` workflow publishes the APK and installed apps pick it up through auto-update.
+- Versions follow `MAJOR.MINOR.PATCH`. Structural changes and major features bump MINOR; fixes and small improvements bump PATCH.
+- Only final releases are published, with no release candidates.
+- Changes for each version are published with its GitHub release.
 
-The signing key is not in the repository; it exists only as encrypted Actions secrets (`PANOTERM_KEYSTORE_B64`, `PANOTERM_STORE_PASSWORD`, `PANOTERM_KEY_ALIAS`, `PANOTERM_KEY_PASSWORD`). The release workflow fails if the APK's signing certificate differs from `EXPECTED_CERT_SHA256`, because a changed signature would stop existing installs from updating. To publish your own fork, register your own key in the secrets and change that value.
+### 11.3 Release procedure
+
+1. Open a PR from a feature branch and merge it into `main` once CI passes.
+2. Write `release-notes/vX.Y.Z.md`, bump the version in `app/build.gradle.kts` and commit.
+3. `git tag vX.Y.Z && git push origin vX.Y.Z` → the `Release` workflow publishes the APK, and installed apps pick it up through auto-update.
+
+### 11.4 Signing key management
+
+The signing key is not in the repository; it exists only in encrypted Actions secrets (`PANOTERM_KEYSTORE_B64`, `PANOTERM_STORE_PASSWORD`, `PANOTERM_KEY_ALIAS`, `PANOTERM_KEY_PASSWORD`). The release workflow fails if the APK's signing certificate differs from `EXPECTED_CERT_SHA256` (a changed signature would stop existing installs from updating). To distribute a fork, register your own key in secrets and change this value.
 
 ---
 
-## Project layout
+## 12. Project layout
 
 ```
 core/                    Go core (gomobile → app/libs/core.aar)
   node.go                Tailscale (tsnet)
-  ssh.go, extras.go      SSH sessions, keepalive, SFTP upload, port forwarding
-  files.go               file browser (SFTP listing, reading, atomic saves)
-  keys.go, hwkey.go      key generation/import, hardware-key signing
-  netenv*.go             Android network information bridge
+  ssh.go, extras.go      SSH sessions, keepalive, upload cleanup, port forwarding
+  transfer.go            streaming upload/download (SFTP)
+  files.go               file browser (SFTP listing, reading, atomic save)
+  keys.go, hwkey.go      key generation/import, hardware key signing
+  netenv*.go             Android network information
 app/src/main/
   java/dev/panoterm/     Android app (Kotlin, Compose)
-    term/                terminal sessions, input handling, autocomplete, output scanning
-    ui/                  screens (hosts, terminal, file browser, settings, ...)
-    data/                settings, hosts, key store, backup
+    term/                terminal session, view (TerminalView), input, autocomplete, output detection
+    term/vt/             terminal emulator (Kotlin port of xterm.js 6.0.0)
+    ui/                  screens (hosts, terminal, file browser, settings, …)
+    data/                settings, hosts, key storage, backup
     net/                 Tailscale state, updates
-    diag/                activity log, crash record, bug reports (redaction)
   res/values*/           UI strings (English default, Korean)
-  assets/term/           xterm.js page, table detection, D2Coding
+  assets/fonts/          D2Coding
   assets/licenses/       open source license texts
-extras/                  server-side scripts (Claude notifications)
+app/src/test/            unit, differential and rendering tests with reference data
+extras/                  server scripts (Claude notifications)
 scripts/                 build, asset and license scripts
-release-notes/           per-version change notes
+tools/vt-reference/      xterm.js reference tooling for the emulator (reference data, recording, fuzzing)
+release-notes/           release notes (published by the Release workflow)
+.github/                 CI and release workflows, issue templates, Dependabot
 ```
 
 ---
 
-## Known limitations
+## 13. Known limitations
 
-- Android versions below 12 and 32-bit devices are not supported. Release APKs contain arm64 only.
-- The Android NDK ships for x86_64 hosts only, so APKs can't be built on ARM Linux (CI builds them).
-- Mosh is not supported; sessions are kept alive with tmux and automatic reconnects.
-- Per-app language selection requires Android 13+. Android 12 follows the device language.
-- Release notes (`release-notes/`) are written in Korean.
+- Devices below Android 12 and 32-bit devices are not supported. Release APKs contain arm64 only.
+- The Android NDK ships only for x86_64 hosts, so APKs cannot be built on ARM Linux (CI builds them).
+- Mosh is not supported. tmux and automatic reconnect keep sessions alive.
+- `keyboard-interactive` authentication that asks for anything other than a password (such as OTP) is not supported.
+- Per-app language selection requires Android 13 or later. Android 12 follows the device language.
 
 ---
 
-## License and trademarks
+## 14. Support policy
 
-PanoTerm source code is released under the [MIT License](LICENSE). Bundled third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and are also viewable in the app under **Settings → Open source licenses**.
+| Item | Policy |
+|---|---|
+| Supported version | The latest release. Fixes ship only in new releases and are not backported. |
+| Bug reports | [GitHub Issues](../../issues) |
+| Security vulnerabilities | The private reporting process in [SECURITY.md](SECURITY.md) |
+| Feature requests | [GitHub Issues](../../issues) |
+
+PanoTerm is an open source project with no guarantee (SLA) of response time or availability.
+
+---
+
+## 15. License and trademarks
+
+PanoTerm's source code is released under the [MIT License](LICENSE). Bundled third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and in the app under **Settings → Open source licenses**.
 
 Tailscale is a trademark of Tailscale Inc., WireGuard of Jason A. Donenfeld, and Claude of Anthropic. PanoTerm is not affiliated with or endorsed by these companies.

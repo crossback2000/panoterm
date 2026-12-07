@@ -1,5 +1,13 @@
 package dev.panoterm.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.panoterm.str
@@ -85,10 +93,10 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
-private val Bg = Color(0xFF101014)
-private val Panel = Color(0xFF1B1B22)
-private val Dim = Color(0xFF8A8A96)
-private val Fg = Color(0xFFE0E0E0)
+private val Bg @Composable @ReadOnlyComposable get() = pano.bg
+private val Panel @Composable @ReadOnlyComposable get() = pano.panel
+private val Dim @Composable @ReadOnlyComposable get() = pano.dim
+private val Fg @Composable @ReadOnlyComposable get() = pano.body
 
 /** Largest file the viewer opens / the editor edits. */
 private const val VIEW_MAX = 2L shl 20
@@ -113,25 +121,25 @@ private class OpenFile(
     val name: String get() = path.substringAfterLast('/')
 }
 
-private fun tokColor(t: Syntax.Tok): SpanStyle = when (t) {
-    Syntax.Tok.KEYWORD -> SpanStyle(color = Color(0xFFC586C0))
-    Syntax.Tok.CONSTANT -> SpanStyle(color = Color(0xFF569CD6))
-    Syntax.Tok.STRING, Syntax.Tok.VALUE -> SpanStyle(color = Color(0xFFCE9178))
-    Syntax.Tok.COMMENT -> SpanStyle(color = Color(0xFF6A9955), fontStyle = FontStyle.Italic)
-    Syntax.Tok.NUMBER -> SpanStyle(color = Color(0xFFB5CEA8))
-    Syntax.Tok.TYPE -> SpanStyle(color = Color(0xFF4EC9B0))
-    Syntax.Tok.FUNCTION -> SpanStyle(color = Color(0xFFDCDCAA))
-    Syntax.Tok.KEY, Syntax.Tok.VARIABLE -> SpanStyle(color = Color(0xFF9CDCFE))
-    Syntax.Tok.HEADING -> SpanStyle(color = Color(0xFF569CD6), fontWeight = FontWeight.Bold)
-    Syntax.Tok.PUNCT -> SpanStyle(color = Color(0xFF808080))
-    Syntax.Tok.TAG -> SpanStyle(color = Color(0xFF569CD6))
+private fun tokColor(t: Syntax.Tok, c: Palette.Syntax): SpanStyle = when (t) {
+    Syntax.Tok.KEYWORD -> SpanStyle(color = c.keyword)
+    Syntax.Tok.CONSTANT -> SpanStyle(color = c.constant)
+    Syntax.Tok.STRING, Syntax.Tok.VALUE -> SpanStyle(color = c.string)
+    Syntax.Tok.COMMENT -> SpanStyle(color = c.comment, fontStyle = FontStyle.Italic)
+    Syntax.Tok.NUMBER -> SpanStyle(color = c.number)
+    Syntax.Tok.TYPE -> SpanStyle(color = c.type)
+    Syntax.Tok.FUNCTION -> SpanStyle(color = c.function)
+    Syntax.Tok.KEY, Syntax.Tok.VARIABLE -> SpanStyle(color = c.variable)
+    Syntax.Tok.HEADING -> SpanStyle(color = c.constant, fontWeight = FontWeight.Bold)
+    Syntax.Tok.PUNCT -> SpanStyle(color = c.punct)
+    Syntax.Tok.TAG -> SpanStyle(color = c.tag)
 }
 
-private fun styled(text: String, spans: List<Syntax.Span>, find: String = ""): AnnotatedString = buildAnnotatedString {
+private fun styled(text: String, spans: List<Syntax.Span>, c: Palette.Syntax, find: String = ""): AnnotatedString = buildAnnotatedString {
     append(text)
     for (s in spans) {
         val e = s.end.coerceAtMost(text.length)
-        if (s.start < e) addStyle(tokColor(s.tok), s.start, e)
+        if (s.start < e) addStyle(tokColor(s.tok, c), s.start, e)
     }
     if (find.isNotEmpty()) {
         var i = text.indexOf(find, ignoreCase = true)
@@ -307,18 +315,18 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
 
     Column(Modifier.fillMaxSize().background(Bg).imePadding()) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("✕") }
-            TextButton(enabled = dir != null && dir != "/", onClick = { dir?.let { load(parent(it)) } }) { Text("↑") }
+            ToolIcon(Icons.Rounded.Close, stringResource(R.string.close), onClick = onClose)
+            ToolIcon(Icons.Rounded.ArrowUpward, stringResource(R.string.fb_up), enabled = dir != null && dir != "/") { dir?.let { load(parent(it)) } }
             Text(
                 // The end of the path matters most: cut from the front.
                 (dir ?: "…").let { if (it.length > 42) "…" + it.takeLast(41) else it },
-                color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = pano.fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).combinedClickableNoRipple(onClick = { pathEdit = dir ?: "" }),
             )
             if (loading) CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp)
             var more by remember { mutableStateOf(false) }
             Box {
-                TextButton(onClick = { more = true }) { Text("⋮") }
+                ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more)) { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.fb_refresh)) }, onClick = { more = false; dir?.let { load(it) } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.fb_terminal_dir)) }, onClick = {
@@ -347,7 +355,7 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
         val err = error
         if (err != null) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(stringResource(R.string.fb_cant_open, err ?: ""), color = Color(0xFFEF9A9A))
+                Text(stringResource(R.string.fb_cant_open, err ?: ""), color = pano.error)
                 Row {
                     TextButton(onClick = { dir?.let { load(it) } ?: run { reloadKey++ } }) { Text(stringResource(R.string.retry)) }
                     TextButton(onClick = { load("~") }) { Text(stringResource(R.string.fb_go_home)) }
@@ -371,7 +379,7 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
                         Spacer(Modifier.width(10.dp))
                         Text(
                             e.name + if (e.dir) "/" else "",
-                            color = if (e.name.startsWith(".")) Color(0xFFB0B0B8) else Fg,
+                            color = if (e.name.startsWith(".")) pano.fgMuted else Fg,
                             fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
@@ -391,7 +399,7 @@ fun FileBrowser(session: TermSession, fontSize: Int, onInsertPath: (String) -> U
                         }
                     }
                 }
-                HorizontalDivider(color = Color(0xFF22222A))
+                HorizontalDivider(color = pano.divider)
             }
             if (shown.isEmpty() && !loading && error == null) {
                 item { Text(stringResource(R.string.fb_empty), color = Dim, modifier = Modifier.padding(16.dp)) }
@@ -488,18 +496,18 @@ private fun FileViewer(
 
     Column(Modifier.fillMaxSize().background(Bg).imePadding()) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("←") }
+            ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = onClose)
             Column(Modifier.weight(1f)) {
-                Text(file.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(file.name, color = pano.fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     stringResource(R.string.fv_status, lang.name, pluralStringResource(R.plurals.count_lines, lines.size, lines.size), human(file.size)) + if (!file.editable) stringResource(R.string.fv_readonly) else "",
                     color = Dim, fontSize = 10.sp, maxLines = 1,
                 )
             }
-            TextButton(onClick = { findOpen = !findOpen; if (!findOpen) find = "" }) { Text("🔍") }
-            if (file.editable) TextButton(onClick = { editing = true }) { Text("✎") }
+            ToolIcon(Icons.Rounded.Search, stringResource(R.string.top_search), tint = if (findOpen) pano.accent else pano.fgMuted) { findOpen = !findOpen; if (!findOpen) find = "" }
+            if (file.editable) ToolIcon(Icons.Rounded.Edit, stringResource(R.string.edit)) { editing = true }
             Box {
-                TextButton(onClick = { more = true }) { Text("⋮") }
+                ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more)) { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text(stringResource(if (wrap) R.string.fv_wrap_off else R.string.fv_wrap_on)) }, onClick = { more = false; wrap = !wrap })
                     DropdownMenuItem(text = { Text(stringResource(R.string.fv_font_up)) }, onClick = { fs = (fs + 1).coerceAtMost(30) })
@@ -533,13 +541,14 @@ private fun FileViewer(
         if (isEnv && mask) {
             Text(
                 stringResource(R.string.fv_masked),
-                color = Dim, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Color(0xFF17171D)).padding(horizontal = 12.dp, vertical = 2.dp),
+                color = Dim, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(pano.rowAlt).padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
 
         val gutterDigits = lines.size.toString().length
         val style = TextStyle(fontFamily = font, fontSize = fs.sp, lineHeight = (fs * 1.4f).sp, color = Fg)
-        val gutterStyle = style.copy(color = Color(0xFF5A5A66))
+        val gutterStyle = style.copy(color = pano.gutterFg)
+        val syn = pano.syn
         val density = LocalDensity.current
         // Without wrapping, the whole list scrolls sideways together: give it the width of the
         // longest line (cells × an upper bound of D2Coding's half-width advance).
@@ -554,14 +563,14 @@ private fun FileViewer(
                 ) {
                     itemsIndexed(lines) { i, raw ->
                         val shownText = if (mask) maskEnv(raw) else raw
-                        val text = remember(shownText, spans, find) {
-                            styled(shownText, spans?.getOrNull(i) ?: emptyList(), find)
+                        val text = remember(shownText, spans, find, syn) {
+                            styled(shownText, spans?.getOrNull(i) ?: emptyList(), syn, find)
                         }
                         Row(Modifier.fillMaxWidth().padding(end = 8.dp)) {
                             Text(
                                 (i + 1).toString().padStart(gutterDigits),
                                 style = gutterStyle,
-                                modifier = Modifier.background(Color(0xFF15151A)).padding(start = 4.dp, end = 6.dp),
+                                modifier = Modifier.background(pano.bar).padding(start = 4.dp, end = 6.dp),
                             )
                             Text(
                                 text, style = style, softWrap = wrap,
@@ -591,7 +600,7 @@ private fun reread(session: TermSession, path: String): OpenFile {
  * Migrate once styled text is on by default.
  */
 @Suppress("DEPRECATION")
-private class HighlightTransformation(private val lang: Syntax.Lang) : VisualTransformation {
+private class HighlightTransformation(private val lang: Syntax.Lang, private val syn: Palette.Syntax) : VisualTransformation {
     private var lastText: String? = null
     private var last: AnnotatedString? = null
 
@@ -608,7 +617,7 @@ private class HighlightTransformation(private val lang: Syntax.Lang) : VisualTra
                 lines.forEachIndexed { i, l ->
                     for (sp in spans[i]) {
                         val e = sp.end.coerceAtMost(l.length)
-                        if (sp.start < e) addStyle(tokColor(sp.tok), off + sp.start, off + e)
+                        if (sp.start < e) addStyle(tokColor(sp.tok, syn), off + sp.start, off + e)
                     }
                     off += l.length + 1
                 }
@@ -638,7 +647,8 @@ private fun FileEditor(
     var conflict by remember { mutableStateOf(false) }
     var leaveAsk by remember { mutableStateOf(false) }
     val dirty = value.text != base.text
-    val transformation = remember(lang) { HighlightTransformation(lang) }
+    val syn = pano.syn
+    val transformation = remember(lang, syn) { HighlightTransformation(lang, syn) }
 
     fun save(force: Boolean) {
         if (saving) return
@@ -672,9 +682,9 @@ private fun FileEditor(
         },
     ) {
         Row(Modifier.fillMaxWidth().background(Panel).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { if (dirty) leaveAsk = true else onClose() }) { Text("←") }
+            ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) { if (dirty) leaveAsk = true else onClose() }
             Column(Modifier.weight(1f)) {
-                Text((if (dirty) "● " else "") + base.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text((if (dirty) "● " else "") + base.name, color = pano.fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.fe_editing), color = Dim, fontSize = 10.sp, maxLines = 1)
             }
             if (saving) CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp)
@@ -684,7 +694,7 @@ private fun FileEditor(
             value = value,
             onValueChange = { value = it },
             textStyle = TextStyle(fontFamily = font, fontSize = fontSize.sp, lineHeight = (fontSize * 1.4f).sp, color = Fg),
-            cursorBrush = SolidColor(Color(0xFF90CAF9)),
+            cursorBrush = SolidColor(pano.link),
             visualTransformation = transformation,
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
         )

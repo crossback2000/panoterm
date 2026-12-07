@@ -116,4 +116,32 @@ class AgentStatusTest {
     @Test fun dumpScript() {
         java.io.File(System.getProperty("java.io.tmpdir"), "panoterm-tmux-poll.txt").writeText(TmuxStatus.pollCommand("main"))
     }
+
+    @Test fun doneAfterLongWorkThenQuiet() {
+        val d = DoneDetector(minWorkMs = 20_000, quietMs = 5_000)
+        var t = 0L
+        repeat(25) { assertFalse(d.update(AgentState.WORKING, t)); t += 1000 }
+        repeat(4) { assertFalse(d.update(AgentState.IDLE, t)); t += 1000 }
+        // A pause between steps: work resumes, nothing reported.
+        repeat(3) { assertFalse(d.update(AgentState.WORKING, t)); t += 1000 }
+        repeat(5) { assertFalse(d.update(AgentState.IDLE, t)); t += 1000 }
+        assertTrue(d.update(AgentState.IDLE, t))
+        // Only once.
+        repeat(30) { t += 1000; assertFalse(d.update(AgentState.IDLE, t)) }
+    }
+
+    @Test fun shortWorkIsNotReported() {
+        val d = DoneDetector(minWorkMs = 20_000, quietMs = 5_000)
+        var t = 0L
+        repeat(10) { d.update(AgentState.WORKING, t); t += 1000 }
+        repeat(30) { assertFalse(d.update(AgentState.IDLE, t)); t += 1000 }
+    }
+
+    @Test fun waitingCancelsDone() {
+        val d = DoneDetector(minWorkMs = 20_000, quietMs = 5_000)
+        var t = 0L
+        repeat(25) { d.update(AgentState.WORKING, t); t += 1000 }
+        d.update(AgentState.WAITING, t); t += 1000  // approval prompt or hook notification: already told
+        repeat(30) { assertFalse(d.update(AgentState.IDLE, t)); t += 1000 }
+    }
 }

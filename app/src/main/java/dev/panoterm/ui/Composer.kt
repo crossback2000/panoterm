@@ -105,7 +105,7 @@ fun ComposerDialog(drafts: Drafts, hostId: String, onDismiss: () -> Unit, onSend
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     h.replace('\n', ' '),
-                                    color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).clickable { set(h); showHistory = false }.padding(vertical = 8.dp),
                                 )
                                 TextButton(onClick = { drafts.removeHistory(h); history = drafts.history() }) { Text("✕") }
@@ -114,7 +114,7 @@ fun ComposerDialog(drafts: Drafts, hostId: String, onDismiss: () -> Unit, onSend
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.composer_note), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text(stringResource(R.string.composer_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },

@@ -1,0 +1,16 @@
+──────────────────────────────────────────────────────────────────────────
+ ☐ Color
+
+Which color do you prefer?
+
+❯ 1. Red
+     Warm and energetic
+  2. Green
+     Calm and natural
+  3. Blue
+     Cool and steady
+  4. Type something.
+──────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

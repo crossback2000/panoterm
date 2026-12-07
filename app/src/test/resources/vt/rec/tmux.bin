@@ -1,0 +1,333 @@
+[?1049h[22;0;0t[?1h=[H[2J[?12l[?25h[?1000l[?1002l[?1003l[?1006l[?1005l[?2004h(B[m[?12l[?25h[?1006l[?1000l[?1002l[?1003l[1;1H[1;24r[c[>c[>q]10;?\]11;?\[1;1H[?25l[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[30m[42m
+[rec] 0:bash*                              "xxxxxxxxxxxxxxxxxxx" 00:59 02-Dec-26(B[m[?12l[?25h[1;1H$ [?7727h(B[m[?12l[?25h[?1006l[?1000l[?1002l[?1003l[1;1H[1;24r(B[m[?12l[?25h[?1006l[?1000l[?1002l[?1003l[1;1H[1;24r[1;3H[?25l[H$ [K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[30m[42m
+[rec] 0:bash*                              "xxxxxxxxxxxxxxxxxxx" 00:59 02-Dec-26(B[m[?12l[?25h[1;3Htmux set -g mouse on; tmux set -g status-style bg=blue,fg=white; tmux set -g status-right ' host 12:00'; tmux set -g default-command 'env PS1="$ " bash --norc'; clear
+[?25l[H$ tmux set -g mouse on; tmux set -g status-style bg=blue,fg=white; tmux set -g status-right ' host 12:00'; tmux set -g default-command 'env PS1="$ " bash --norc'; clear[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[30m[42m
+[rec] 0:bash*                              "xxxxxxxxxxxxxxxxxxx" 00:59 02-Dec-26(B[m[?12l[?25h[4;1H[?1006l[?1000l[?1002l[?1003l[?1006h[?1000h[?1002h[?25l[H$ tmux set -g mouse on; tmux set -g status-style bg=blue,fg=white; tmux set -g status-right ' host 12:00'; tmux set -g default-command 'env PS1="$ " bash --norc'; clear[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                              "xxxxxxxxxxxxxxxxxxx" 00:59 02-Dec-26(B[m[?12l[?25h[4;1H[?25l[H$ tmux set -g mouse on; tmux set -g status-style bg=blue,fg=white; tmux set -g status-right ' host 12:00'; tmux set -g default-command 'env PS1="$ " bash --norc'; clear[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                                         host 12:00(B[m[?12l[?25h[4;1H[?25l[H$ tmux set -g mouse on; tmux set -g status-style bg=blue,fg=white; tmux set -g status-right ' host 12:00'; tmux set -g default-command 'env PS1="$ " bash --norc'; clear[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                                         host 12:00(B[m[?12l[?25h[4;1H[1;23r[1;1H[2;23r[22S[1;1H[K[1;24r[1;1H$ ls --color=always -la files
+total 36
+drwxr-xr-x 4 xxxxxx xxxxxx 4096 Dec  2 00:57 [34m[1m.
+(B[mdrwxr-xr-x 4 xxxxxx xxxxxx 4096 Dec  2 00:57 [34m[1m..
+(B[m-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 README.md
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 [31m[1marchive.tar.gz
+(B[m-rwxr-xr-x 1 xxxxxx xxxxxx    2 Dec  2 00:57 [32m[1mbuild.sh
+(B[m-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 [35m[1mimage.png
+(B[mlrwxrwxrwx 1 xxxxxx xxxxxx    9 Dec  2 00:57 [36m[1mlink(B[m -> README.md
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 00:57 [34m[1msrc
+(B[mdrwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 00:57 [34m[1m문서
+(B[m-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 00:57 한글파일.txt
+$ [?25l[1;41H│[2;41H│[3;41H│[4;41H│[5;41H│[6;41H│[7;41H│[8;41H│[9;41H│[10;41H│[11;41H│[12;41H│[13;41H[32m│[14;41H│[15;41H│[16;41H│[17;41H│[18;41H│[19;41H│[20;41H│[21;41H│[22;41H│[23;41H│(B[m[H-rwxr-xr-x 1 xxxxxx xxxxxx    2 Dec  2 0[2;40H[1K0:57 [32m[1mbuild.sh(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[4;40H[1K0:57 [35m[1mimage.png(B[m
+lrwxrwxrwx 1 xxxxxx xxxxxx    9 Dec  2 0
+0:57 [36m[1mlink(B[m -> README.md[18X
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[8;40H[1K0:57 [34m[1msrc(B[m
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[10;40H[1K0:57 [34m[1m문서(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[12;40H[1K0:57 한글파일.txt[13;40H[1K$ [14;40H[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K[1;42H[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                                         host 12:00(B[m[?12l[?25h[1;42H$ [13;1H$ [38X[1;44Hcat ko.txt | head -30[2;42H  1  한글 텍스트 줄입니다. 표와 정렬이 [3;42H맞아야 합니다 — line 1 with ASCII │ 漢[4;42H字 😀[5;42H  2  한글 텍스트 줄입니다. 표와 정렬이 [6;42H맞아야 합니다 — line 2 with ASCII │ 漢[7;42H字 😀[8;42H  3  한글 텍스트 줄입니다. 표와 정렬이 [9;42H맞아야 합니다 — line 3 with ASCII │ 漢[10;42H字 😀[11;42H  4  한글 텍스트 줄입니다. 표와 정렬이 [12;42H맞아야 합니다 — line 4 with ASCII │ 漢[13;42H字 😀[14;42H  5  한글 텍스트 줄입니다. 표와 정렬이 [15;42H맞아야 합니다 — line 5 with ASCII │ 漢[16;42H字 😀[17;42H  6  한글 텍스트 줄입니다. 표와 정렬이 [18;42H맞아야 합니다 — line 6 with ASCII │ 漢[19;42H字 😀[20;42H  7  한글 텍스트 줄입니다. 표와 정렬이 [21;42H맞아야 합니다 — line 7 with ASCII │ 漢[22;42H字 😀[23;42H  8  한글 텍스트 줄입니다. 표와 정렬이 [23;42H[?25l[1d字 😀[K[2;42H 24  한글 텍스트 줄입니다. 표와 정렬이 [3;42H맞아야 합니다 — line 24 with ASCII │ 漢[4;42H字 😀[K[5;42H 25  한글 텍스트 줄입니다. 표와 정렬이 [6;42H맞아야 합니다 — line 25 with ASCII │ 漢[7;42H字 😀[K[8;42H 26  한글 텍스트 줄입니다. 표와 정렬이 [9;42H맞아야 합니다 — line 26 with ASCII │ 漢[10;42H字 😀[K[11;42H 27  한글 텍스트 줄입니다. 표와 정렬이 [12;42H맞아야 합니다 — line 27 with ASCII │ 漢[13;42H字 😀[K[14;42H 28  한글 텍스트 줄입니다. 표와 정렬이 [15;42H맞아야 합니다 — line 28 with ASCII │ 漢[16;42H字 😀[K[17;42H 29  한글 텍스트 줄입니다. 표와 정렬이 [18;42H맞아야 합니다 — line 29 with ASCII │ 漢[19;42H字 😀[K[20;42H 30  한글 텍스트 줄입니다. 표와 정렬이 [21;42H맞아야 합니다 — line 30 with ASCII │ 漢[22;42H字 😀[K[23;42H[K[?12l[?25h$ [?25l[1;41H│[2;41H│[3;41H│[4;41H│[5;41H│[6;41H│[7;41H│[8;41H│[9;41H│[10;41H│[11;41H│[12;41H[32m├───────────────────────────────────────[13;41H│[14;41H│[15;41H│[16;41H│[17;41H│[18;41H│[19;41H│[20;41H│[21;41H│[22;41H│[23;41H│(B[m[H-rwxr-xr-x 1 xxxxxx xxxxxx    2 Dec  2 0[2;40H[1K0:57 [32m[1mbuild.sh(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[4;40H[1K0:57 [35m[1mimage.png(B[m
+lrwxrwxrwx 1 xxxxxx xxxxxx    9 Dec  2 0
+0:57 [36m[1mlink(B[m -> README.md[18X
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[8;40H[1K0:57 [34m[1msrc(B[m
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[10;40H[1K0:57 [34m[1m문서(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[12;40H[1K0:57 한글파일.txt[13;40H[1K$ [14;40H[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K[1;42H字 😀[K[2;42H 28  한글 텍스트 줄입니다. 표와 정렬이 [3;42H맞아야 합니다 — line 28 with ASCII │ 漢[4;42H字 😀[K[5;42H 29  한글 텍스트 줄입니다. 표와 정렬이 [6;42H맞아야 합니다 — line 29 with ASCII │ 漢[7;42H字 😀[K[8;42H 30  한글 텍스트 줄입니다. 표와 정렬이 [9;42H맞아야 합니다 — line 30 with ASCII │ 漢[10;42H字 😀[K[11;42H$ [K[13;42H[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                                         host 12:00(B[m[?12l[?25h[13;42H[2A$ [K[13;42H$ seq 1 200 | column -c 38[14;42Hbash: column: command not found[15;42H$ (B[m[?12l[?25h[?1006l[?1000l[?1002l[?1003l[1;1H[1;20r[13;34H[?1006l[?1000l[?1002l[?1003l[?1006h[?1000h[?1002h[?25l[1;31H│[2;31H│[3;31H│[4;31H│[5;31H│[6;31H│[7;31H│[8;31H│[9;31H│[10;31H[32m├─────────────────────────────[11;31H│[12;31H│[13;31H│[14;31H│[15;31H│[16;31H│[17;31H│[18;31H│[19;31H│(B[m[H2 Dec  2 00:57 [32m[1mbuild.sh(B[m[7X
+-rw-r--r-- 1 xxxxxx xxxxxx    
+2 Dec  2 00:57 [35m[1mimage.png(B[m[6X
+lrwxrwxrwx 1 xxxxxx xxxxxx    
+9 Dec  2 00:57 [36m[1mlink(B[m -> README.[6;30H[1Kmd
+drwxr-xr-x 2 xxxxxx xxxxxx 409
+6 Dec  2 00:57 [34m[1msrc(B[m[12X
+drwxr-xr-x 2 xxxxxx xxxxxx 409
+6 Dec  2 00:57 [34m[1m문서(B[m[11X
+-rw-r--r-- 1 xxxxxx xxxxxx    
+2 Dec  2 00:57 한글파일.txt[3X[13;30H[1K$ [14;30H[1K
+[1K
+[1K
+[1K
+[1K
+[1K[1;32H와 정렬이 맞아야 합니다 — lin[2;32He 28 with ASCII │ 漢字 😀[K[3;32H 29  한글 텍스트 줄입니다. 표[4;32H와 정렬이 맞아야 합니다 — lin[5;32He 29 with ASCII │ 漢字 😀[K[6;32H 30  한글 텍스트 줄입니다. 표[7;32H와 정렬이 맞아야 합니다 — lin[8;32He 30 with ASCII │ 漢字 😀[K[9;32H$ [K[11;32Hbash: column: command not fou[12;32Hnd[K[13;32H$ [K[14;32H[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                     host 12:00(B[m[?12l[?25h[13;34H$ [28X[9;32H$ [K[4B$ [K[?25l[H[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash- 1:env*                              host 12:00(B[m[?12l[?25h[1;1H$ [?25l[37m[44m[20;1H[rec] 0:bash- 1:bash*                             host 12:00(B[m[?12l[?25h[1;3Hecho window two
+window two
+$ [?25l[H$ echo window two[13X[13C                         [30m[43m[0/0][39m[49m[2;1Hwindow two[K
+$ [K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[?12l[?25h[3;3H[1;56H[30m[43m[0/0][1;1H[39m[49m$ echo window two[13C                         
+window two
+$ [1;18H[?25l[37m[44m[20;1H[rec] 0:bash- 1:[tmux]*                           host 12:00(B[m[?12l[?25h[1;18H[?25l[H$ echo window two[K
+window two[K
+$ [K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[?12l[?25h[3;3H(B[m[?12l[?25h[?1006l[?1000l[?1002l[?1003l[1;1H[1;24r[3;3H[?1006l[?1000l[?1002l[?1003l[?1006h[?1000h[?1002h[?25l[H$ echo window two[K
+window two[K
+$ [K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash- 1:bash*                                                 host 12:00(B[m[?12l[?25h[3;3H$ [K[?25l[30m[43m[24;1Hkill-window bash? (y/n) [7m (B[m[30m[43m                                                       (B[m[24;25H[1;41H│[2;41H│[3;41H│[4;41H│[5;41H│[6;41H│[7;41H│[8;41H│[9;41H│[10;41H│[11;41H│[12;41H[32m├───────────────────────────────────────[13;41H│[14;41H│[15;41H│[16;41H│[17;41H│[18;41H│[19;41H│[20;41H│[21;41H│[22;41H│[23;41H│(B[m[H-rwxr-xr-x 1 xxxxxx xxxxxx    2 Dec  2 0[2;40H[1K0:57 [32m[1mbuild.sh(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[4;40H[1K0:57 [35m[1mimage.png(B[m
+lrwxrwxrwx 1 xxxxxx xxxxxx    9 Dec  2 0
+0:57 [36m[1mlink(B[m -> README.md[18X
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[8;40H[1K0:57 [34m[1msrc(B[m
+drwxr-xr-x 2 xxxxxx xxxxxx 4096 Dec  2 0[10;40H[1K0:57 [34m[1m문서(B[m
+-rw-r--r-- 1 xxxxxx xxxxxx    2 Dec  2 0[12;40H[1K0:57 한글파일.txt[13;40H[1K$ [14;40H[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K
+[1K[1;42H字 😀[K[2;42H 28  한글 텍스트 줄입니다. 표와 정렬이 [3;42H맞아야 합니다 — line 28 with ASCII │ 漢[4;42H字 😀[K[5;42H 29  한글 텍스트 줄입니다. 표와 정렬이 [6;42H맞아야 합니다 — line 29 with ASCII │ 漢[7;42H字 😀[K[8;42H 30  한글 텍스트 줄입니다. 표와 정렬이 [9;42H맞아야 합니다 — line 30 with ASCII │ 漢[10;42H字 😀[K[11;42H$ [K[13;42H$ seq 1 200 | column -c 38[K[14;42Hbash: column: command not found[K[15;42H$ [K[16;42H[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[37m[44m
+[rec] 0:bash*                                                         host 12:00(B[m[15;44H[?12l[?25h[13;1H$ [38X[15;42H$ [K[11;42H$ [K[4B[?25l[30m[43m[24;1H:[7m (B[m[30m[43m                                                                              (B[m[24;2H

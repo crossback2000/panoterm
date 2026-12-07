@@ -32,16 +32,12 @@
     <string name="settings_agent_tabs">Activity tabs</string>
     <string name="settings_agent_tabs_sub">Shows working (blue) / waiting for approval (orange) per session and tmux window in tabs at the top; tap to switch</string>
     <string name="settings_approval">Approval buttons</string>
-    <string name="settings_approval_sub">Shows choices like \\\"Do you want to proceed?\\\" as large buttons</string>
+    <string name="settings_approval_sub">Shows Claude Code\'s choices (permissions, questions) as buttons below the terminal</string>
     <string name="settings_bell">Terminal bell notifications</string>
     <string name="settings_bell_sub">Notify on the bell (waiting for input) while you\'re on another screen</string>
     <string name="settings_remote_clip">Clipboard copy from server</string>
     <string name="settings_remote_clip_sub">Receive what you copy on the server (tmux etc.) into the phone clipboard. When on, output shown on screen can change your clipboard</string>
     <string name="settings_keep_screen">Keep screen on in the terminal</string>
-    <string name="settings_renderer">Rendering (applies when the terminal is reopened)</string>
-    <string name="settings_renderer_auto">Auto (recommended) — WebGL if there is a GPU, otherwise DOM</string>
-    <string name="settings_renderer_webgl">WebGL — fastest</string>
-    <string name="settings_renderer_dom">DOM — slower but most compatible</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_version">Current version %1$s</string>
     <string name="settings_check_updates">Check for new versions</string>
@@ -106,6 +102,7 @@
     <string name="file_binary">Binary file, can\'t open it</string>
     <string name="cant_open">Can\'t open</string>
     <string name="fb_refresh">⟳  Refresh</string>
+    <string name="fb_up">Parent folder</string>
     <string name="fb_terminal_dir">📍  Terminal\'s folder</string>
     <string name="fb_home">🏠  Home folder</string>
     <string name="fb_enter_path">✎  Enter path</string>
@@ -176,7 +173,7 @@
     <string name="key_delete_text">Deletes the key \'%1$s\'. This can\'t be undone.</string>
     <string name="hosts_open_sessions">Open sessions</string>
     <string name="hosts_saved">Saved hosts</string>
-    <string name="hosts_empty">No hosts yet. Add one with + or from the Tailnet devices below.</string>
+    <string name="hosts_empty">No hosts yet. Tap Add host, or pick one of the Tailnet devices below.</string>
     <string name="hosts_need_key">Set an SSH key or password first</string>
     <string name="hosts_tailnet">Tailnet devices</string>
     <string name="ts_login">Tailscale login (browser)</string>
@@ -192,9 +189,13 @@
     <string name="state_closed">Disconnected</string>
     <string name="edit">Edit</string>
     <string name="add">+ Add</string>
-    <string name="width_fit">Fit to screen</string>
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <plurals name="count_open">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
     <!-- Always 120, 160 or 200 columns, never 1. -->
-    <string name="width_wide" tools:ignore="PluralsCandidate">Wide: %1$d columns (swipe sideways)</string>
     <string name="upload_done">Uploaded: path typed in</string>
     <plurals name="upload_done_many">
         <item quantity="one">Uploaded %d file: paths typed in</item>
@@ -219,7 +220,6 @@
     <string name="sel_paragraph">Select paragraph</string>
     <string name="sel_block">Select message</string>
     <string name="clipboard_empty">Clipboard is empty</string>
-    <string name="term_engine_restarted">The terminal view restarted and lost the previous screen contents</string>
     <string name="hangul_indicator">한</string>
     <string name="tmux_row_hide">Hide tmux key row</string>
     <string name="tmux_row_show">Show tmux key row</string>
@@ -234,13 +234,6 @@
     <string name="tmux_install_title">Install tmux on the server</string>
     <string name="tmux_install_text">Opens a new tab that detects the server type and installs tmux (apt, dnf, yum, pacman, zypper, apk, brew, pkg).\n\n• This tab stays as it is. A running Claude isn\'t affected.\n• If sudo asks for a password, type it in the new tab.\n• When it\'s done that tab goes straight into tmux. From the next connection on, tmux is automatic.</string>
     <string name="install_now_btn">Install</string>
-    <string name="close_x">✕ Close</string>
-    <string name="table_n_of">Table %1$d/%2$d</string>
-    <string name="lens_none">No tables found in the screen history.\\nTables are recognized best when Claude draws them in wide (↔) mode.</string>
-    <string name="loading">Loading…</string>
-    <string name="reader_empty">(empty)</string>
-    <string name="reader_last">Last reply</string>
-    <string name="reader_recent">Last 400 lines</string>
     <string name="ports_title">Port forwarding preview</string>
     <string name="ports_desc">Opens a dev server on the server in the phone browser (SSH tunnel). While open, other apps on the phone can reach this port too, so it closes by itself after 30 minutes unused.</string>
     <string name="ports_host">Host on the server</string>
@@ -251,13 +244,6 @@
     <string name="search">Search</string>
     <string name="palette_no_enter">  (no Enter)</string>
     <string name="palette_empty">None. Add some in Settings → Edit commands.</string>
-    <plurals name="lens_button">
-        <item quantity="one">▦ View %1$d table large</item>
-        <item quantity="other">▦ View %1$d tables large</item>
-    </plurals>
-    <string name="top_width">Toggle wide view</string>
-    <string name="top_lens">View tables large</string>
-    <string name="top_reader">Reader mode</string>
     <string name="top_search">Search output</string>
     <string name="search_hint">Search output</string>
     <string name="search_none">No matches</string>
@@ -271,8 +257,6 @@
     <string name="top_image">Send image</string>
     <string name="top_files">File browser</string>
     <string name="top_ports">Port preview</string>
-    <string name="top_fontUp">Larger text</string>
-    <string name="top_fontDown">Smaller text</string>
     <string name="top_tmux">Show/hide tmux key row</string>
     <string name="top_keyboard">Open keyboard</string>
     <string name="top_close">Disconnect and close</string>
@@ -341,7 +325,6 @@
     <string name="host_tmux">Attach tmux on connect</string>
     <string name="host_tmux_session">tmux session name</string>
     <string name="host_font">Font size (8–32)</string>
-    <string name="host_cols">Wide-view columns (empty = fit screen, e.g. 160)</string>
     <string name="host_auto_reconnect">Reconnect automatically</string>
     <string name="host_add_home">Add to home screen</string>
     <string name="license_missing">License file not found: %1$s</string>
@@ -351,6 +334,10 @@
     <string name="go_modules_generated">List generated by go-licenses</string>
     <string name="go_modules_missing" tools:ignore="Typos">Not generated yet — run scripts/gen-go-licenses.ps1</string>
     <string name="trademarks">Tailscale is a trademark of Tailscale Inc., WireGuard of Jason A. Donenfeld, and Claude of Anthropic. PanoTerm is not affiliated with or endorsed by them.</string>
+    <string name="notify_done">Work finished</string>
+    <string name="settings_notify_done">Notify when work finishes</string>
+    <string name="settings_notify_done_sub">When Claude finishes something that took 15 s or more while you\'re on another screen. No server hook needed</string>
+    <string name="approval_next">Next →</string>
     <string name="notify_bell">Waiting for input (terminal bell)</string>
     <string name="notify_default">Notification</string>
     <string name="clipboard_from_server">The server changed the clipboard</string>
@@ -414,41 +401,9 @@
     <string name="composer_clear">Clear</string>
     <string name="composer_history">Recent</string>
     <string name="composer_history_hide">Hide recent</string>
-    <string name="bug_title">Report a bug</string>
-    <string name="bug_report_menu">Report a bug</string>
-    <string name="bug_settings_sub">Opens a GitHub issue with the app\'s recent log filled in. You see everything before it is sent.</string>
-    <string name="bug_intro">The report below goes into a new GitHub issue (you need a GitHub account). Server addresses, host and user names, IP addresses and keys are hidden, and terminal contents are never recorded. Check it before you send.</string>
-    <string name="bug_verbose">Detailed logging</string>
-    <string name="bug_verbose_sub">Also records finer-grained events and Tailscale\'s internal log, so a report shows more of what led to the problem. Kept on the device only (up to about 8 MB). Off: only state changes and errors (about 1 MB).</string>
-    <string name="bug_include_logs">Include the log</string>
-    <string name="bug_include_crash">Include the last crash</string>
-    <string name="bug_open_issue">Open GitHub issue</string>
-    <string name="bug_include_screenshot">Include the screenshot</string>
-    <string name="bug_screenshot_warning">The screen as it was when you opened this, as is: nothing on it is hidden. Leave it out if it shows something private.</string>
-    <string name="bug_attach_note">The full report (and the screenshot) are saved together to Downloads/PanoTerm. GitHub can\'t take files through a link, so add them in the issue\'s Attachments field: they are the newest files in the picker.</string>
-    <string name="bug_files_saved">Files to attach are saved. Add them in the Attachments field at the bottom (Downloads/PanoTerm).</string>
-    <plurals name="bug_attach_hint">
-        <item quantity="one">👇 Tap \'Paste, drop, or click to add files\' below and pick the newest file</item>
-        <item quantity="other">👇 Tap \'Paste, drop, or click to add files\' below and pick the %d newest files</item>
-    </plurals>
-    <string name="bug_guide_title">How to attach the files</string>
-    <plurals name="bug_guide_body">
-        <item quantity="one">GitHub can\'t take files through a link, so add the saved file yourself.\n\n1. Scroll to the Attachments field at the bottom of the form.\n2. Tap \'Paste, drop, or click to add files\' under it.\n3. In the picker, choose the panoterm file at the top of Recent.</item>
-        <item quantity="other">GitHub can\'t take files through a link, so add the %d saved files yourself.\n\n1. Scroll to the Attachments field at the bottom of the form.\n2. Tap \'Paste, drop, or click to add files\' under it.\n3. In the picker, choose the panoterm files at the top of Recent: long-press one to select both.</item>
-    </plurals>
-    <string name="bug_guide_dont_show">Don\'t show again</string>
-    <string name="bug_guide_open">Open GitHub</string>
-    <string name="bug_preview">What will be sent</string>
-    <plurals name="bug_preview_tail">
-        <item quantity="one">The last %1$d of %2$d log line (the saved file has all of them)</item>
-        <item quantity="other">The last %1$d of %2$d log lines (the saved file has all of them)</item>
-    </plurals>
-    <string name="bug_truncated">The log is too long for the link, so only its newest lines are in the issue.</string>
-    <string name="bug_clear">Clear the log</string>
-    <string name="bug_cleared">Log cleared</string>
-    <string name="no_browser">No app can open the link</string>
-    <string name="crash_title">PanoTerm closed unexpectedly</string>
-    <string name="crash_body">It stopped unexpectedly last time. A bug report (you see it before it is sent) helps a lot in fixing it.</string>
-    <string name="crash_report">Report</string>
-    <string name="crash_dismiss">Not now</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="settings_theme_note">Applies to the app and the terminal. Programs already running keep the colors they picked; Claude Code has its own setting (/theme).</string>
 </resources>

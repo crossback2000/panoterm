@@ -33,7 +33,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,15 +75,13 @@ import dev.panoterm.App
 import dev.panoterm.MainActivity
 import dev.panoterm.term.ApprovalPrompt
 import dev.panoterm.term.TermSession
-import dev.panoterm.term.TermTable
 import dev.panoterm.term.TerminalInputView
+import dev.panoterm.term.TerminalView
 import dev.panoterm.term.SessionTerminal
 import androidx.core.net.toUri
 
 /** Column presets for the wide viewport (0 = fit to screen). */
-private val WIDTHS = listOf(0, 120, 160, 200)
 
-private enum class Overlay { NONE, LENS, READER }
 
 @Composable
 fun TerminalScreen(
@@ -81,7 +90,6 @@ fun TerminalScreen(
     activity: MainActivity,
     onBack: () -> Unit,
     onSwitch: (TermSession) -> Unit,
-    onBugReport: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
@@ -96,15 +104,11 @@ fun TerminalScreen(
     val settings by app.settings.values.collectAsState()
 
     var fontSize by remember(session.id) { mutableIntStateOf(app.hosts.get(session.host.id)?.fontSize ?: session.host.fontSize) }
-    var fixedCols by remember(session.id) { mutableIntStateOf(app.hosts.get(session.host.id)?.fixedCols ?: 0) }
     var ctrlOn by remember { mutableStateOf(false) }
     var altOn by remember { mutableStateOf(false) }
     /** In-app Hangul mode for hardware keys (Settings.appHangul). */
     var hangulOn by remember { mutableStateOf(false) }
     var showTmux by remember(session.id) { mutableStateOf(session.host.tmux) }
-    var overlay by remember { mutableStateOf(Overlay.NONE) }
-    var lensTables by remember { mutableStateOf<List<TermTable>>(emptyList()) }
-    var tableCount by remember { mutableIntStateOf(0) }
     var prompt by remember { mutableStateOf<ApprovalPrompt?>(null) }
     var portsOpen by remember { mutableStateOf(false) }
     var confirmUrl by remember { mutableStateOf<String?>(null) }
@@ -118,22 +122,28 @@ fun TerminalScreen(
     val snippets by app.snippets.items.collectAsState()
 
     @Composable
-    fun MenuItem(label: String, action: () -> Unit) =
-        DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; action() })
+    fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) =
+        DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            onClick = { menuOpen = false; action() },
+        )
 
     // The terminal belongs to the session and outlives this screen (see SessionTerminal).
     val terminal = remember(session.id) { app.sessions.terminal(session) }
-    val webView by terminal.view.collectAsState()
+    val termView = terminal.view
+    val lightTheme = !pano.dark
+    LaunchedEffect(termView, lightTheme) { termView.setLightTheme(lightTheme) }
     val toolbar = remember { TermToolbar() }
     val input = remember(session.id) { TerminalInputView(ctx) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val completer = remember(session.id) {
-        dev.panoterm.term.Completer(session) { cb -> terminal.view.value.inputContext(cb) }.apply {
+        dev.panoterm.term.Completer(session) { cb -> terminal.view.inputContext(cb) }.apply {
             enabled = { app.settings.current.autocomplete }
         }
     }
     val suggestions by completer.suggestions.collectAsState()
-    val search = remember(session.id) { ScrollbackSearch(session) { terminal.view.value } }
+    val search = remember(session.id) { ScrollbackSearch(session) { terminal.view } }
 
     fun closeSearch() {
         search.close()
@@ -146,18 +156,11 @@ fun TerminalScreen(
     }
 
     fun changeFont(delta: Int) {
-        fontSize = (fontSize + delta).coerceIn(8, 32)
-        webView.setFontSize(fontSize)
+        fontSize = (fontSize + delta).coerceIn(TerminalView.FONT_MIN, TerminalView.FONT_MAX)
+        termView.setFontSize(fontSize)
         persist { it.copy(fontSize = fontSize) }
     }
 
-    fun cycleWidth() {
-        val i = WIDTHS.indexOf(fixedCols).let { if (it < 0) 0 else it }
-        fixedCols = WIDTHS[(i + 1) % WIDTHS.size]
-        webView.setFixedCols(fixedCols)
-        persist { it.copy(fixedCols = fixedCols) }
-        Toast.makeText(ctx, if (fixedCols == 0) res.getString(R.string.width_fit) else res.getString(R.string.width_wide, fixedCols), Toast.LENGTH_SHORT).show()
-    }
 
     fun paste() {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
@@ -166,7 +169,7 @@ fun TerminalScreen(
     }
 
     fun copySelection() {
-        webView.selectionText { t ->
+        termView.selectionText { t ->
             if (t.isNotBlank()) {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", t.trimEnd()))
                 Toast.makeText(ctx, res.getString(R.string.copied), Toast.LENGTH_SHORT).show()
@@ -176,9 +179,9 @@ fun TerminalScreen(
 
     /** Types the selected text at the prompt (no clipboard involved). */
     fun typeSelection() {
-        webView.selectionText { t ->
+        termView.selectionText { t ->
             if (t.isNotBlank()) { input.settle(); session.paste(t.trimEnd()) }
-            webView.clearSelectionText()
+            termView.clearSelectionText()
         }
     }
 
@@ -188,12 +191,10 @@ fun TerminalScreen(
         return d.hasMimeType("text/*")
     }
 
-    fun openLens() = webView.tables { lensTables = it; overlay = Overlay.LENS }
-
     var topBarEdit by remember { mutableStateOf(false) }
 
     fun openUrl(url: String) {
-        if (!dev.panoterm.term.TerminalWebView.isWebUrl(url)) return
+        if (!dev.panoterm.term.TerminalView.isWebUrl(url)) return
         runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
         }
@@ -256,9 +257,6 @@ fun TerminalScreen(
 
     fun runTopAction(id: String) {
         when (id) {
-            "width" -> cycleWidth()
-            "lens" -> openLens()
-            "reader" -> overlay = Overlay.READER
             "palette" -> paletteOpen = true
             "compose" -> composerOpen = true
             "image" -> imagePickerLaunch()
@@ -267,8 +265,6 @@ fun TerminalScreen(
             "files" -> filesOpen = true
             "search" -> if (searchOpen) closeSearch() else searchOpen = true
             "paste" -> paste()
-            "fontUp" -> changeFont(+1)
-            "fontDown" -> changeFont(-1)
             "tmux" -> showTmux = !showTmux
             "keyboard" -> input.showKeyboard()
             "close" -> { app.sessions.close(session); onBack() }
@@ -282,9 +278,6 @@ fun TerminalScreen(
         return when {
             cs && e.keyCode == KeyEvent.KEYCODE_V -> { paste(); true }
             cs && e.keyCode == KeyEvent.KEYCODE_C -> { copySelection(); true }
-            cs && e.keyCode == KeyEvent.KEYCODE_F -> { openLens(); true }
-            cs && e.keyCode == KeyEvent.KEYCODE_R -> { overlay = Overlay.READER; true }
-            cs && e.keyCode == KeyEvent.KEYCODE_W -> { cycleWidth(); true }
             cs && e.keyCode == KeyEvent.KEYCODE_P -> { paletteOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_K -> { composerOpen = true; true }
             cs && e.keyCode == KeyEvent.KEYCODE_E -> { filesOpen = true; true }
@@ -295,7 +288,6 @@ fun TerminalScreen(
             e.isCtrlPressed && e.keyCode == KeyEvent.KEYCODE_TAB -> {
                 app.sessions.next(session, if (e.isShiftPressed) -1 else 1)?.let(onSwitch); true
             }
-            e.keyCode == KeyEvent.KEYCODE_ESCAPE && overlay != Overlay.NONE -> { overlay = Overlay.NONE; true }
             else -> false
         }
     }
@@ -304,12 +296,11 @@ fun TerminalScreen(
         input.onBytes = { b ->
             session.send(b)
             completer.onUserInput(b)
-            if (fixedCols > 0) main.post { webView.followCursor() }
         }
         input.appCursor = { session.appCursor }
         input.onShortcut = ::shortcut
         // Drawn at the cursor by the page itself: no bar, nothing moves while typing Korean.
-        input.onComposing = { terminal.view.value.setComposition(it) }
+        input.onComposing = { terminal.view.setComposition(it) }
         input.onPaste = { session.paste(it) }
         input.onPasteRequest = { paste() }
         input.onStickyChanged = { c, a -> ctrlOn = c; altOn = a }
@@ -325,7 +316,6 @@ fun TerminalScreen(
             }
             override fun onOpenUrl(url: String, confirm: Boolean) { if (confirm) confirmUrl = url else openUrl(url) }
             override fun onPrompt(p: ApprovalPrompt?) { prompt = p }
-            override fun onTables(count: Int) { tableCount = count }
             override fun onSelectStart() {
                 toolbar.hide()
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -334,9 +324,9 @@ fun TerminalScreen(
                 hasSelection = active
                 if (!active || dragging || rect == null) { toolbar.hide(); return }
                 val items = mutableListOf<Pair<String, () -> Unit>>(
-                    res.getString(R.string.copy) to { copySelection(); terminal.view.value.clearSelectionText() },
+                    res.getString(R.string.copy) to { copySelection(); terminal.view.clearSelectionText() },
                 )
-                if (clipboardHasText()) items += res.getString(R.string.key_paste) to { terminal.view.value.clearSelectionText(); paste() }
+                if (clipboardHasText()) items += res.getString(R.string.key_paste) to { terminal.view.clearSelectionText(); paste() }
                 // Typing back what is already in the input box makes no sense.
                 if (kind != "input") items += res.getString(R.string.sel_type) to { typeSelection() }
                 // The next, larger selection, named after what it selects.
@@ -347,12 +337,12 @@ fun TerminalScreen(
                     "all" -> R.string.select_all
                     else -> null
                 }
-                if (nextLabel != null) items += res.getString(nextLabel) to { terminal.view.value.expandSelection() }
-                toolbar.show(terminal.view.value, rect, items)
+                if (nextLabel != null) items += res.getString(nextLabel) to { terminal.view.expandSelection() }
+                toolbar.show(terminal.view, rect, items)
             }
             override fun onPasteMenu(x: Int, y: Int) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                if (clipboardHasText()) toolbar.show(terminal.view.value, android.graphics.Rect(x, y - 8, x + 1, y + 8), listOf(res.getString(R.string.key_paste) to { paste() }))
+                if (clipboardHasText()) toolbar.show(terminal.view, android.graphics.Rect(x, y - 8, x + 1, y + 8), listOf(res.getString(R.string.key_paste) to { paste() }))
                 else Toast.makeText(ctx, res.getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
             }
             override fun onGesture(name: String) {
@@ -364,9 +354,6 @@ fun TerminalScreen(
                     Toast.makeText(ctx, "Esc", Toast.LENGTH_SHORT).show()
                 }
             }
-            override fun onRendererGone() {
-                Toast.makeText(ctx, res.getString(R.string.term_engine_restarted), Toast.LENGTH_LONG).show()
-            }
         }
         activity.keyTarget = input
         app.visibleSessionId = session.id
@@ -375,11 +362,11 @@ fun TerminalScreen(
         onDispose {
             search.close() // tmux would stay in copy mode and take the next keys as commands
             completer.dispose()
-            terminal.view.value.setComposition("")
+            terminal.view.setComposition("")
             toolbar.hide()
             terminal.ui = null
             // Only take the view off this screen: the terminal lives on with the session.
-            terminal.view.value.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
+            terminal.view.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
             if (activity.keyTarget === input) activity.keyTarget = null
             if (app.visibleSessionId == session.id) app.visibleSessionId = null
         }
@@ -400,101 +387,86 @@ fun TerminalScreen(
         }
     }
 
+    // The terminal counts as focused (solid blinking cursor, focus reports to programs that ask)
+    // while this screen is shown and the app is in front.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, session.id) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> termView.setTermFocused(true)
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> termView.setTermFocused(false)
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
     DisposableEffect(settings.keepScreenOn) {
         view.keepScreenOn = settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(pano.screen)) {
         Column(Modifier.fillMaxSize()) {
             // ---------------- top bar
-            Row(
-                Modifier.fillMaxWidth().background(Color(0xFF15151A)).height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconText("←", onBack)
-                Box(
-                    Modifier.size(8.dp).background(
-                        when (state) {
-                            TermSession.State.CONNECTED -> Color(0xFF4CAF50)
-                            TermSession.State.CLOSED -> Color(0xFFE53935)
-                            else -> Color(0xFFFFA000)
-                        }
-                    )
-                )
-                if (hangulOn) Text(" " + stringResource(R.string.hangul_indicator), color = Color(0xFF64B5F6), fontSize = 13.sp)
-                // Title takes whatever is left; the action buttons always stay visible.
-                Box(Modifier.weight(1f)) {
-                    Text(
-                        " ${session.host.title}" + (session.label?.let { " · $it" } ?: "") + if (sessions.size > 1) " ▾" else "",
-                        color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 8.dp).then(
-                            if (sessions.size > 1) Modifier.clickableNoFocus { sessionMenu = true } else Modifier
-                        ),
-                    )
+            // The user picks which actions are icons here (상단 아이콘 편집); the rest live in ⋮.
+            val pinned = topActionsFor(settings.topBar)
+            TerminalTopBar(
+                title = session.host.title + (session.label?.let { " · $it" } ?: ""),
+                state = state,
+                hangulOn = hangulOn,
+                switchable = sessions.size > 1,
+                pinned = pinned,
+                tmuxShown = showTmux,
+                onBack = onBack,
+                onTitle = { sessionMenu = true },
+                onAction = ::runTopAction,
+                onMore = { menuOpen = true },
+                titleMenu = {
                     DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
                         sessions.forEach { s ->
                             DropdownMenuItem(
-                                text = { Text((if (s.id == session.id) "● " else "") + s.host.title + (s.label?.let { " · $it" } ?: "")) },
+                                text = { Text(s.host.title + (s.label?.let { " · $it" } ?: "")) },
+                                leadingIcon = {
+                                    val ag by s.agent.collectAsState()
+                                    StateDot(ag, if (s.id == session.id) 10 else 8)
+                                },
                                 onClick = { sessionMenu = false; if (s.id != session.id) onSwitch(s) },
                             )
                         }
                     }
-                }
-                // The user picks which actions are icons here (상단 아이콘 편집); the rest live in ⋮.
-                val pinned = topActionsFor(settings.topBar)
-                Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    pinned.forEach { a ->
-                        val label = when (a.id) {
-                            "width" -> if (fixedCols == 0) "↔" else "↔$fixedCols"
-                            "tmux" -> if (showTmux) "⊟" else "⊞"
-                            else -> a.icon
-                        }
-                        IconText(label) { runTopAction(a.id) }
-                    }
-                    Box {
-                        IconText("⋮") { menuOpen = true }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            ALL_TOP_ACTIONS.filter { a -> pinned.none { it.id == a.id } }.forEach { a ->
-                                val label = when (a.id) {
-                                    "tmux" -> stringResource(if (showTmux) R.string.tmux_row_hide else R.string.tmux_row_show)
-                                    else -> a.label
-                                }
-                                MenuItem("${a.icon}  $label") { runTopAction(a.id) }
+                },
+                moreMenu = {
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        ALL_TOP_ACTIONS.filter { a -> pinned.none { it.id == a.id } }.forEach { a ->
+                            val label = when (a.id) {
+                                "tmux" -> stringResource(if (showTmux) R.string.tmux_row_hide else R.string.tmux_row_show)
+                                else -> a.label
                             }
-                            MenuItem("✎  " + stringResource(R.string.topbar_edit)) { topBarEdit = true }
-                            MenuItem("🐞  " + stringResource(R.string.bug_report_menu)) { onBugReport() }
+                            MenuItem(label, a.icon) { runTopAction(a.id) }
                         }
+                        androidx.compose.material3.HorizontalDivider()
+                        MenuItem(stringResource(R.string.topbar_edit), Icons.Rounded.Tune) { topBarEdit = true }
                     }
-                }
-            }
+                },
+            )
 
             if (settings.agentTabs) AgentTabs(sessions, session, onSwitch)
 
             if (noTmux && !noTmuxDismissed) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { showTmux = false } // tmux keys would just type letters
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF4E3B00)).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.no_tmux_banner),
-                        color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f),
-                    )
+                Banner(pano.warnBg, pano.onWarn, Icons.Rounded.WarningAmber, stringResource(R.string.no_tmux_banner)) {
                     TextButton(onClick = { installTmuxAsk = true }) { Text(stringResource(R.string.tmux_install_short)) }
                     TextButton(onClick = { noTmuxDismissed = true }) { Text(stringResource(R.string.close)) }
                 }
             }
 
             if (state == TermSession.State.CLOSED) {
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF3E2723)).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Banner(
+                    pano.dangerBg, pano.onDanger, Icons.Rounded.CloudOff,
+                    (message ?: stringResource(R.string.disconnected)) + (reconnectIn?.let { stringResource(R.string.reconnect_in, it) } ?: ""),
                 ) {
-                    Text(
-                        (message ?: stringResource(R.string.disconnected)) + (reconnectIn?.let { stringResource(R.string.reconnect_in, it) } ?: ""),
-                        color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2,
-                    )
                     TextButton(onClick = { session.connect() }) { Text(stringResource(R.string.connect_now)) }
                 }
             }
@@ -509,30 +481,32 @@ fun TerminalScreen(
                 AndroidView(
                     factory = { c -> android.widget.FrameLayout(c) },
                     update = { box ->
-                        if (webView.parent !== box) {
-                            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+                        if (termView.parent !== box) {
+                            (termView.parent as? android.view.ViewGroup)?.removeView(termView)
                             box.removeAllViews()
-                            box.addView(webView)
+                            box.addView(termView)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
                 // Invisible focus holder for keyboard input.
                 AndroidView(factory = { input }, modifier = Modifier.size(1.dp))
-                if (tableCount > 0 && overlay == Overlay.NONE && !hasSelection) {
-                    Box(Modifier.align(Alignment.TopEnd)) { TablesChip(tableCount) { openLens() } }
-                }
                 // The approval bar is drawn over the terminal instead of taking layout height:
                 // resizing the terminal makes Claude Code repaint its whole screen. The page
                 // shifts its rows up by this height so the input line stays visible.
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .onSizeChanged { webView.setBottomInset(it.height) },
+                        .onSizeChanged { termView.setBottomInset(it.height) },
                 ) {
                     if (searchOpen) SearchBar(search, onClose = ::closeSearch)
                     val p = prompt
                     if (p != null && settings.approvalOverlay) {
-                        ApprovalBar(p, onChoose = { n -> input.settle(); session.send(n) }, onEsc = { input.settle(); session.send("\u001b") })
+                        ApprovalBar(
+                            p,
+                            onChoose = { n -> input.settle(); session.send(n) },
+                            onEsc = { input.settle(); session.send("\u001b") },
+                            onNext = { input.settle(); session.send("\u001b[C") },
+                        )
                     }
                 }
 
@@ -563,15 +537,6 @@ fun TerminalScreen(
             }
         }
 
-        when (overlay) {
-            Overlay.LENS -> TableLens(lensTables, fontSize) { overlay = Overlay.NONE }
-            Overlay.READER -> ReaderView(
-                load = { lastOnly, cb -> webView.readerText(lastOnly, cb) },
-                initialFont = fontSize,
-            ) { overlay = Overlay.NONE }
-            Overlay.NONE -> {}
-        }
-
         if (filesOpen) {
             FileBrowser(
                 session = session,
@@ -594,8 +559,8 @@ fun TerminalScreen(
             text = {
                 Column {
                     // The host is what decides where this goes; the link's on-screen text may say otherwise.
-                    Text(uri.host ?: url, color = Color.White, fontSize = 18.sp)
-                    Text(url, color = Color.Gray, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(uri.host ?: url, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp)
+                    Text(url, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }
             },
             confirmButton = { TextButton(onClick = { confirmUrl = null; openUrl(url) }) { Text(stringResource(R.string.open)) } },
@@ -683,27 +648,86 @@ private fun NextToCursor(anchor: IntRange?, content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * The terminal's top bar: back, connection light, title (tap to switch sessions when there are
+ * several), the pinned action icons and ⋮. [titleMenu] and [moreMenu] are the dropdowns
+ * anchored to the title and to ⋮.
+ */
 @Composable
-private fun IconText(label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.height(40.dp).widthIn(min = 34.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+fun TerminalTopBar(
+    title: String,
+    state: TermSession.State,
+    hangulOn: Boolean,
+    switchable: Boolean,
+    pinned: List<TopAction>,
+    tmuxShown: Boolean,
+    onBack: () -> Unit,
+    onTitle: () -> Unit,
+    onAction: (String) -> Unit,
+    onMore: () -> Unit,
+    titleMenu: @Composable () -> Unit = {},
+    moreMenu: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().background(pano.bar).height(44.dp).padding(end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp, maxLines = 1)
+        ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = onBack)
+        StatusDot(
+            when (state) {
+                TermSession.State.CONNECTED -> Brand.Ok
+                TermSession.State.CLOSED -> Brand.Danger
+                else -> Brand.Waiting
+            },
+        )
+        // Title takes whatever is left; the action buttons always stay visible.
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.padding(start = 8.dp, end = 4.dp).then(if (switchable) Modifier.clickableNoFocus(onTitle) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title, color = pano.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (switchable) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = pano.dim, modifier = Modifier.size(20.dp))
+                if (hangulOn) {
+                    Text(
+                        stringResource(R.string.hangul_indicator), color = pano.link, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(pano.link.copy(alpha = 0.15f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            titleMenu()
+        }
+        pinned.forEach { a ->
+            val on = a.id == "tmux" && tmuxShown
+            ToolIcon(a.icon, a.label, tint = if (on) pano.accent else pano.fgMuted) { onAction(a.id) }
+        }
+        Box {
+            ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more), onClick = onMore)
+            moreMenu()
+        }
+    }
+}
+
+/** A full-width notice under the top bar: icon, message, actions. */
+@Composable
+private fun Banner(bg: Color, fg: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, actions: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(bg).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        Text(text, color = fg, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        actions()
     }
 }
 
 /** Tap handler that never takes focus (keeps the soft keyboard attached to the terminal). */
 private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier =
     this.then(Modifier.pointerInput(Unit) { detectTapGestures { onClick() } })
-
-@Composable
-private fun SmallButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.height(40.dp)) {
-        Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
-    }
-}
 
 /**
  * Android's floating text toolbar (the one text fields show for a selection) for the terminal's

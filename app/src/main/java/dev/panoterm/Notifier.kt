@@ -85,7 +85,8 @@ object Notifier {
             .setOnlyAlertOnce(silent)
             .setSilent(silent)
         if (actions) {
-            if (prompt != null) addChoices(ctx, b, sessionId, prompt) else addReply(ctx, b, sessionId)
+            // A checkbox menu needs toggling and then submitting: answer it in the app.
+            if (prompt != null) { if (!prompt.multi) addChoices(ctx, b, sessionId, prompt) } else addReply(ctx, b, sessionId)
         }
         NotificationManagerCompat.from(ctx).notify(agentId(sessionId), b.build())
     }
