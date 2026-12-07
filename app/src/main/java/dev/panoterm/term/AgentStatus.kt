@@ -92,6 +92,9 @@ object TmuxStatus {
      * bottom; the checksum still catches a change anywhere). This runs every 2–5 s over mobile
      * data, so the full panes of every window would add up to many MB per hour.
      * Prints nothing when tmux or the session is missing.
+     * -u: without a UTF-8 locale (Tailscale SSH and some sshd setups pass no LANG to commands)
+     * tmux writes format output with every tab and non-ASCII character replaced by "_", and
+     * the tab-separated header could not be read at all.
      * Same quoting rules as [TermSession.tmuxCommand] (no single quotes inside).
      */
     fun pollCommand(name: String): String {
@@ -99,7 +102,7 @@ object TmuxStatus {
         val script = listOf(
             FIND_TMUX,
             "[ -n \"\$T\" ] || exit 0",
-            "\"\$T\" list-windows -t \"=$n\" -F \"#{window_index}\t#{window_active}\t#{pane_current_command}\t#{window_name}\" 2>/dev/null |",
+            "\"\$T\" -u list-windows -t \"=$n\" -F \"#{window_index}\t#{window_active}\t#{pane_current_command}\t#{window_name}\" 2>/dev/null |",
             "while IFS=\"\t\" read -r i a c w; do",
             "p=\$(\"\$T\" capture-pane -p -J -t \"=$n:\$i\" 2>/dev/null)",
             "printf \"\\036W\\t%s\\t%s\\t%s\\t%s\\n\" \"\$i\" \"\$a\" \"\$c\" \"\$w\"",

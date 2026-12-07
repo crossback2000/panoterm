@@ -20,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import dev.panoterm.data.Host
 import dev.panoterm.net.TailscaleManager
 import dev.panoterm.term.AgentState
@@ -139,6 +141,31 @@ class DesignRenderTest {
                 val r = contrast(t.toArgb(), s.toArgb())
                 assertTrue("${if (light) "light" else "dark"}: ${Integer.toHexString(t.toArgb())} on ${Integer.toHexString(s.toArgb())} = $r", r >= 4.5)
             }
+        }
+    }
+
+    /** Every step of the update card, stacked, in both themes (design-update-*.png). */
+    @Test
+    fun updateCardStates() {
+        val u = dev.panoterm.net.UpdateChecker.Update("1.7.2", "https://example.invalid", "x", 28_663_724)
+        val f = File("PanoTerm-1.7.2.apk")
+        val states = listOf(
+            dev.panoterm.net.UpdateChecker.State.Available(u),
+            dev.panoterm.net.UpdateChecker.State.Downloading(u, 43, 12_325_400, 28_663_724),
+            dev.panoterm.net.UpdateChecker.State.Ready(u, f),
+            dev.panoterm.net.UpdateChecker.State.NeedsPermission(u, f),
+            // Installing is left out: its indeterminate bar animates forever and the render never idles.
+            dev.panoterm.net.UpdateChecker.State.Failed(u, "다운로드 실패: timeout"),
+        )
+        for (light in listOf(false, true)) {
+            val bmp = render("update", light) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    states.forEach { UpdatePanel(it, sessionsOpen = it is dev.panoterm.net.UpdateChecker.State.Ready, {}, {}, {}, {}, {}) }
+                }
+            }
+            // The cards drew something other than the screen background near the top.
+            val bg = panoColorScheme(light).background.toArgb()
+            assertTrue((0 until 1200 step 7).any { x -> bmp.getPixel(x, 120) != bg })
         }
     }
 }

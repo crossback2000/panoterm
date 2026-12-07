@@ -172,7 +172,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 
 ## 7. Side channels and status detection
 
-- **SSH side channels**: autocomplete (folder listings, user commands), current folder lookup, tmux window status and tmux search run on separate exec channels and never type anything into the terminal.
+- **SSH side channels**: autocomplete (folder listings, user commands), current folder lookup, tmux window status and tmux search run on separate exec channels and never type anything into the terminal. Exec channels may get no locale (Tailscale SSH, for one), so tmux commands whose format output is read run with `-u`: without a locale tmux replaces tabs and non-ASCII text in that output with `_`.
 - **Output detection**: `OutputScanner` handles the terminal bell, OSC 9/777 notifications and OSC 52 clipboard on the raw output stream. It runs independently of the view, so it works while the app is in the background. `AgentStatus` decides from screen contents whether the agent is working, waiting for approval or idle.
 - **Choice detection** (`PanoText.findPrompt`) applies two rules in order:
   1. **Selection menu**: starting from the last cursor line on screen (`❯ N.`), the numbered items above and below are collected. Lines indented deeper than the items (wrapping, descriptions) and rules between items belong to the menu. Numbers must run from 1 without gaps, at least two of them. The line just above the items is the question; a rule there means someone is typing a numbered list in Claude's input box, so it is not a menu. Checkbox items (`[ ]`, `[✔]`) mark a multiple-choice menu.
@@ -200,7 +200,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 
 | Control | Details |
 |---|---|
-| Update verification | An APK from GitHub releases is installed with `PackageInstaller` only after checking (1) a size limit, (2) its SHA-256 hash, (3) the package name and (4) that its signing certificate matches the installed app. |
+| Update verification | An APK from GitHub releases is installed with `PackageInstaller` only after checking (1) a size limit, (2) its SHA-256 hash, (3) the package name and (4) that its signing certificate matches the installed app. Downloads and installs run one at a time, so a tap and an automatic update starting together never write the same file. |
 | Clipboard and links | Server→phone clipboard (OSC 52) is off by default. OSC 8 links show the real host instead of the link text and ask for confirmation. |
 | Notification replies | Handled only while the device is unlocked, and not sent if the choices on screen have changed. Multiple-choice menus get no notification buttons. |
 | Release signing | The signing key exists only in encrypted Actions secrets, and the release workflow compares the certificate SHA-256 with a pinned value. |
@@ -226,7 +226,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 | Layer | Tool | Scope |
 |---|---|---|
 | Go core | `go test` (in-process SSH server) | Connect, PTY, environment, window size, SFTP, streaming transfer, port forwarding, host key rejection, hardware key signing, keepalive tolerance and timeout |
-| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, tmux script quoting, tmux search (run against real tmux when available) |
+| Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, tmux script quoting, tmux search and window status without a locale (run against a private real tmux server when available), update single-flight |
 | Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
 | Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including choice detection on captured real Claude Code permission and question screens (with colors) |
 | Screen design | Robolectric (`ThemeRenderTest`, `DesignRenderTest`) | Draws the host list and the terminal's top bar, key row and approval bar in dark and light, saves PNGs to `app/build/render/`, and checks background colors and text contrast |

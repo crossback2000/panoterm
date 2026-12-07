@@ -13,6 +13,7 @@ import dev.panoterm.App
 import dev.panoterm.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,10 @@ import androidx.core.content.edit
  *
  * Installing restarts the app and drops SSH sessions, so automatic installs wait until
  * no session is open.
+ *
+ * download() and install() are single-flight: several triggers (the user's tap, the
+ * auto-update check on start, the "sessions closed" watcher) can fire at once, and two
+ * downloads into the same file delete each other's result.
  */
 class UpdateChecker(private val ctx: Context) {
     data class Update(val version: String, val url: String, val apkUrl: String = "", val apkSize: Long = 0, val sha256: String = "")
@@ -42,7 +47,7 @@ class UpdateChecker(private val ctx: Context) {
     sealed interface State {
         data object Idle : State
         data class Available(val u: Update) : State
-        data class Downloading(val u: Update, val percent: Int) : State
+        data class Downloading(val u: Update, val percent: Int, val done: Long = 0, val total: Long = 0) : State
         data class Ready(val u: Update, val file: File) : State
         data class NeedsPermission(val u: Update, val file: File) : State
         data class Installing(val u: Update) : State
@@ -54,6 +59,10 @@ class UpdateChecker(private val ctx: Context) {
     val state: StateFlow<State> = _state
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dir = File(ctx.cacheDir, "updates")
+    private val lock = Any()
+    private var downloadJob: Job? = null // guarded by lock
+    /** The user cancelled the system's confirm dialog: wait for their tap instead of asking again. */
+    @Volatile private var autoInstallHeld = false
 
     init {
         // Off the main thread: verify() hashes the whole APK, and this runs during App.onCreate.
@@ -118,10 +127,15 @@ class UpdateChecker(private val ctx: Context) {
                     putString("sha256", sha)
                 }
                 val u = cached()
-                if (u == null) { _state.value = State.Idle; return@launch }
-                val cur = _state.value
-                if (cur is State.Ready && cur.u.version == u.version) { maybeAuto(); return@launch }
-                _state.value = State.Available(u)
+                synchronized(lock) {
+                    val cur = _state.value
+                    when {
+                        u == null -> { if (cur !is State.Installing) _state.value = State.Idle; return@launch }
+                        // Already downloading, downloaded or installing this version: keep it.
+                        cur.inFlight() && cur.version() == u.version -> {}
+                        else -> _state.value = State.Available(u)
+                    }
+                }
                 maybeAuto()
             } catch (e: Exception) {
                 if (force) _state.value = State.Failed(null, str(R.string.upd_check_failed, e.message ?: e.toString()))
@@ -134,7 +148,7 @@ class UpdateChecker(private val ctx: Context) {
         if (!settings.autoUpdate) return
         when (val s = _state.value) {
             is State.Available -> if (!settings.updateWifiOnly || onUnmeteredNetwork()) download()
-            is State.Ready -> if (App.instance.sessions.sessions.value.isEmpty()) install()
+            is State.Ready -> if (App.instance.sessions.sessions.value.isEmpty()) install(auto = true)
             else -> {}
         }
     }
@@ -145,14 +159,17 @@ class UpdateChecker(private val ctx: Context) {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    fun download() {
+    fun download(): Unit = synchronized(lock) {
+        if (downloadJob?.isActive == true) return
         val u = when (val s = _state.value) {
             is State.Available -> s.u
             is State.Failed -> s.u ?: return
             else -> return
         }
         if (u.apkUrl.isBlank()) { _state.value = State.Failed(u, str(R.string.upd_no_apk)); return }
-        scope.launch {
+        // Claim the download before any I/O so a second trigger sees it is already running.
+        _state.value = State.Downloading(u, 0, 0, u.apkSize)
+        downloadJob = scope.launch {
             val f = apkFile(u)
             // Already downloaded and intact (e.g. found again after a restart): no need to fetch it again.
             if (f.exists() && verify(u, f) == null) { _state.value = State.Ready(u, f); maybeAuto(); return@launch }
@@ -178,7 +195,7 @@ class UpdateChecker(private val ctx: Context) {
                             done += n
                             if (done > limit) throw java.io.IOException(str(R.string.upd_too_big))
                             val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                            if (pct != lastPct) { lastPct = pct; _state.value = State.Downloading(u, pct) }
+                            if (pct != lastPct) { lastPct = pct; _state.value = State.Downloading(u, pct, done, total) }
                         }
                     }
                 }
@@ -217,19 +234,26 @@ class UpdateChecker(private val ctx: Context) {
         return null
     }
 
-    fun install() {
-        val (u, f) = when (val s = _state.value) {
-            is State.Ready -> s.u to s.file
-            is State.NeedsPermission -> s.u to s.file
-            else -> return
-        }
-        if (!ctx.packageManager.canRequestPackageInstalls()) {
-            _state.value = State.NeedsPermission(u, f)
-            return
+    /** [auto]: started by auto-update rather than the user's tap. */
+    fun install(auto: Boolean = false) {
+        if (auto && autoInstallHeld) return
+        if (!auto) autoInstallHeld = false
+        val (u, f) = synchronized(lock) {
+            val (u, f) = when (val s = _state.value) {
+                is State.Ready -> s.u to s.file
+                is State.NeedsPermission -> s.u to s.file
+                else -> return
+            }
+            if (!ctx.packageManager.canRequestPackageInstalls()) {
+                _state.value = State.NeedsPermission(u, f)
+                return
+            }
+            // Claimed before the session is created: a second tap or trigger does nothing.
+            _state.value = State.Installing(u)
+            u to f
         }
         scope.launch {
             try {
-                _state.value = State.Installing(u)
                 val installer = ctx.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(ctx.packageName)
@@ -254,15 +278,37 @@ class UpdateChecker(private val ctx: Context) {
         }
     }
 
-    /** Called by [UpdateReceiver] with the installer's result. */
-    internal fun onInstallResult(ok: Boolean, message: String?) {
+    /** Called by [UpdateReceiver] with a failed or cancelled install. */
+    internal fun onInstallResult(status: Int, message: String?): Unit = synchronized(lock) {
         val u = (_state.value as? State.Installing)?.u
-        if (!ok) _state.value = State.Failed(u, str(R.string.upd_install_failed, message ?: str(R.string.unknown_error)))
+        val f = u?.let { apkFile(it) }
+        _state.value = when {
+            // The user closed the system's confirm dialog: the download is still good, offer it again.
+            status == PackageInstaller.STATUS_FAILURE_ABORTED && f != null && f.exists() -> {
+                autoInstallHeld = true
+                State.Ready(u, f)
+            }
+            else -> State.Failed(u, str(R.string.upd_install_failed, message ?: str(R.string.unknown_error)))
+        }
     }
 
     fun dismiss() { _state.value = State.Idle }
 
     companion object {
+        /** Whether a download, a downloaded file or an install for this state's version is under way. */
+        internal fun State.inFlight() =
+            this is State.Downloading || this is State.Ready || this is State.NeedsPermission || this is State.Installing
+
+        internal fun State.version(): String? = when (this) {
+            is State.Available -> u.version
+            is State.Downloading -> u.version
+            is State.Ready -> u.version
+            is State.NeedsPermission -> u.version
+            is State.Installing -> u.version
+            is State.Failed -> u?.version
+            State.Idle -> null
+        }
+
         const val REPO = "crossback2000/panoterm"
         const val RELEASES = "https://github.com/$REPO/releases"
 
