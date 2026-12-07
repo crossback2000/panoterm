@@ -29,11 +29,18 @@ class TmuxCommandTest {
         assertTrue(cmd.indexOf("systemd-run") < cmd.indexOf("-u new -A -s main"))
     }
 
-    /** Mouse on, so a swipe scrolls tmux history; not when the user's tmux config sets the mouse. */
+    /**
+     * Mouse on, so a swipe scrolls tmux history, and Alt+wheel bound to one line in both copy-mode
+     * tables (the app's swipe sends it there); not when the user's tmux config sets these itself.
+     */
     @Test fun turnsMouseOnUnlessConfigured() {
         assertTrue(cmd.contains("-u new -A -s main \\; set -q mouse on"))
-        assertTrue(cmd.contains("grep -qsw mouse \"\$HOME/.tmux.conf\""))
-        assertTrue(cmd.indexOf("grep -qsw mouse") < cmd.indexOf("set -q mouse on"))
+        for (t in listOf("copy-mode", "copy-mode-vi")) {
+            assertTrue(cmd.contains("\\; bind -T $t M-WheelUpPane send -X scroll-up"))
+            assertTrue(cmd.contains("\\; bind -T $t M-WheelDownPane send -X scroll-down"))
+        }
+        assertTrue(cmd.contains("grep -qsiwE \"mouse|M-WheelUpPane|M-WheelDownPane\" \"\$HOME/.tmux.conf\""))
+        assertTrue(cmd.indexOf("grep -qsiwE") < cmd.indexOf("set -q mouse on"))
     }
 
     @Test fun installerIsQuotedSafelyAndCoversPackageManagers() {

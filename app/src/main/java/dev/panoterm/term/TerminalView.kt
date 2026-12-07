@@ -731,9 +731,10 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     /**
      * Scroll by [n] lines (+ = towards newer output): the scrollback, or the program's own (mouse wheel).
-     * A finger ([touch]) sends a wheel event a line; but tmux copy mode moves [TMUX_WHEEL_LINES]
-     * lines an event, so there it gets one event per that many lines and the text keeps up with
-     * the finger. A hardware wheel keeps one event a notch, as desktop terminals send it.
+     * A finger ([touch]) sends a wheel event a line. In tmux copy mode a plain wheel event moves
+     * 5 lines, so there the finger sends Alt+wheel instead, which the tmux session binds to one
+     * line ([TermSession.tmuxCommand]): the history follows the finger line by line. A hardware
+     * wheel keeps plain events, one a notch, as desktop terminals send them.
      */
     internal fun scrollBy(n: Int, touch: Boolean = true) {
         if (n == 0) return
@@ -743,20 +744,11 @@ class TerminalView(ctx: Context) : View(ctx) {
             return
         }
         if (!term.mouseEventsActive) return
-        var events = n
-        if (touch && tmuxCopyModeShown()) {
-            if (copyModeAcc * n < 0) copyModeAcc = 0 // turned around
-            copyModeAcc += n
-            events = copyModeAcc / TMUX_WHEEL_LINES
-            copyModeAcc -= events * TMUX_WHEEL_LINES
-        } else copyModeAcc = 0
-        repeat(min(abs(events), 10)) {
-            term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (events > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
+        val alt = touch && tmuxCopyModeShown()
+        repeat(min(abs(n), if (alt) 30 else 10)) {
+            term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (n > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP, alt = alt))
         }
     }
-
-    /** Lines a finger moved in tmux copy mode that have not made up a wheel event yet. */
-    private var copyModeAcc = 0
 
     private var wheelAcc = 0f
 
@@ -1576,8 +1568,6 @@ class TerminalView(ctx: Context) : View(ctx) {
         const val SCROLLBACK = 10000
         /** tmux copy-mode position indicator at the end of the first row (3.5+ may put a time before it). */
         private val TMUX_POSITION = Regex("""\[\d+/\d+]( \(.*\))?$""")
-        /** Lines tmux copy mode moves a wheel event (its default WheelUpPane / WheelDownPane bindings). */
-        private const val TMUX_WHEEL_LINES = 5
         private const val WHEEL_LINES = 3 // lines a wheel notch moves the scrollback
         private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
         private const val BLINK_MS = 600L
