@@ -24,6 +24,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -31,11 +36,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,8 +60,6 @@ import dev.panoterm.term.Prompts
 import dev.panoterm.term.TerminalInputView
 import dev.panoterm.data.Settings
 import dev.panoterm.ui.HostEditScreen
-import dev.panoterm.ui.LocalPalette
-import dev.panoterm.ui.Palette
 import dev.panoterm.ui.pano
 import dev.panoterm.ui.HostKeyDialog
 import dev.panoterm.ui.HostListScreen
@@ -180,8 +181,8 @@ class MainActivity : FragmentActivity() {
                 else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
             }
-            MaterialTheme(colorScheme = if (light) lightColorScheme() else darkColorScheme()) {
-              CompositionLocalProvider(LocalPalette provides if (light) Palette.Light else Palette.Dark) {
+            dev.panoterm.ui.PanoTheme(light) {
+              run {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -335,12 +336,24 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("🔒 PanoTerm", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineSmall)
-        Button(onClick = onUnlock) { Text(stringResource(R.string.unlock)) }
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(72.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Lock, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp),
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.size(20.dp))
+        Text("PanoTerm", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineSmall)
+        androidx.compose.foundation.layout.Spacer(Modifier.size(28.dp))
+        Button(onClick = onUnlock, modifier = Modifier.height(48.dp).widthIn(min = 180.dp)) { Text(stringResource(R.string.unlock)) }
     }
 }
 

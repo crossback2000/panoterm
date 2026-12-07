@@ -102,6 +102,7 @@
     <string name="file_binary">Binary file, can\'t open it</string>
     <string name="cant_open">Can\'t open</string>
     <string name="fb_refresh">⟳  Refresh</string>
+    <string name="fb_up">Parent folder</string>
     <string name="fb_terminal_dir">📍  Terminal\'s folder</string>
     <string name="fb_home">🏠  Home folder</string>
     <string name="fb_enter_path">✎  Enter path</string>
@@ -172,7 +173,7 @@
     <string name="key_delete_text">Deletes the key \'%1$s\'. This can\'t be undone.</string>
     <string name="hosts_open_sessions">Open sessions</string>
     <string name="hosts_saved">Saved hosts</string>
-    <string name="hosts_empty">No hosts yet. Add one with + or from the Tailnet devices below.</string>
+    <string name="hosts_empty">No hosts yet. Tap Add host, or pick one of the Tailnet devices below.</string>
     <string name="hosts_need_key">Set an SSH key or password first</string>
     <string name="hosts_tailnet">Tailnet devices</string>
     <string name="ts_login">Tailscale login (browser)</string>
@@ -188,6 +189,12 @@
     <string name="state_closed">Disconnected</string>
     <string name="edit">Edit</string>
     <string name="add">+ Add</string>
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <plurals name="count_open">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
     <!-- Always 120, 160 or 200 columns, never 1. -->
     <string name="upload_done">Uploaded: path typed in</string>
     <plurals name="upload_done_many">

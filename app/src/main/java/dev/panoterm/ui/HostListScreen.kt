@@ -1,13 +1,11 @@
 package dev.panoterm.ui
 
-import androidx.compose.ui.res.stringResource
-import dev.panoterm.str
-import dev.panoterm.R
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,39 +13,58 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import dev.panoterm.App
+import dev.panoterm.R
 import dev.panoterm.data.Host
 import dev.panoterm.net.TailscaleManager
+import dev.panoterm.term.AgentState
 import dev.panoterm.term.TermSession
-import androidx.core.net.toUri
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** An open session as the host list shows it. */
+data class SessionItem(val id: String, val title: String, val state: TermSession.State, val agent: AgentState)
+
 @Composable
 fun HostListScreen(
     app: App,
@@ -67,75 +84,112 @@ fun HostListScreen(
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
 
+    val items = sessions.map { s ->
+        key(s.id) {
+            val st by s.state.collectAsState()
+            val ag by s.agent.collectAsState()
+            SessionItem(s.id, s.host.title + (s.label?.let { " · $it" } ?: ""), st, ag)
+        }
+    }
+
+    HostListContent(
+        hosts = hosts,
+        sessions = items,
+        tsState = tsState,
+        authUrl = authUrl,
+        tsError = lastLog,
+        peers = peers,
+        updateCard = if (update !is dev.panoterm.net.UpdateChecker.State.Idle) ({ UpdateCard(app) }) else null,
+        onOpenSession = { id -> sessions.firstOrNull { it.id == id }?.let(onOpenSession) },
+        onConnect = { h ->
+            val ready = if (h.usePassword) app.hosts.hasPassword(h.id)
+            else h.keyId != null && app.keys.get(h.keyId) != null
+            if (!ready) {
+                Toast.makeText(ctx, res.getString(R.string.hosts_need_key), Toast.LENGTH_SHORT).show()
+                onEdit(h.id, null)
+            } else {
+                onConnectHost(h)
+            }
+        },
+        onEdit = onEdit,
+        onKeys = onKeys,
+        onSettings = onLicenses,
+        onTsLogin = { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
+        onTsRefresh = { app.tailscale.refreshPeers() },
+        onTsLogout = { app.tailscale.logout() },
+    )
+}
+
+/** The host list itself, from plain values (also drawn by the render test). */
+@Composable
+fun HostListContent(
+    hosts: List<Host>,
+    sessions: List<SessionItem>,
+    tsState: String,
+    authUrl: String?,
+    tsError: String,
+    peers: List<TailscaleManager.Peer>,
+    updateCard: (@Composable () -> Unit)?,
+    onOpenSession: (String) -> Unit,
+    onConnect: (Host) -> Unit,
+    onEdit: (id: String?, prefill: Host?) -> Unit,
+    onKeys: () -> Unit,
+    onSettings: () -> Unit,
+    onTsLogin: (String) -> Unit,
+    onTsRefresh: () -> Unit,
+    onTsLogout: () -> Unit,
+) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = { Text("PanoTerm") },
-                actions = {
-                    TextButton(onClick = onKeys) { Text(stringResource(R.string.ssh_keys)) }
-                    TextButton(onClick = onLicenses) { Text(stringResource(R.string.settings_title)) }
-                },
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(onClick = { onEdit(null, null) }) { Text("+", fontSize = 26.sp) }
+            ExtendedFloatingActionButton(
+                onClick = { onEdit(null, null) },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.host_add)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (update !is dev.panoterm.net.UpdateChecker.State.Idle) {
-                item { UpdateCard(app) }
-            }
-            item {
-                TailscaleCard(
-                    state = tsState,
-                    authUrl = authUrl,
-                    lastLog = lastLog,
-                    onLogin = { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
-                    onRefresh = { app.tailscale.refreshPeers() },
-                    onLogout = { app.tailscale.logout() },
-                )
-            }
+            item { Header(hosts.size, sessions.size, onKeys, onSettings) }
+            if (updateCard != null) item { updateCard() }
+            item { TailscaleCard(tsState, authUrl, tsError, onTsLogin, onTsRefresh, onTsLogout) }
 
             if (sessions.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.hosts_open_sessions)) }
-                items(sessions, key = { it.id }) { s -> SessionRow(s) { onOpenSession(s) } }
+                item { SectionHeader(stringResource(R.string.hosts_open_sessions)) }
+                items(sessions, key = { "s-${it.id}" }) { s -> SessionRow(s) { onOpenSession(s.id) } }
             }
 
-            item { SectionTitle(stringResource(R.string.hosts_saved)) }
+            item { SectionHeader(stringResource(R.string.hosts_saved)) }
             if (hosts.isEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.hosts_empty),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 }
             }
-            items(hosts, key = { it.id }) { h ->
-                HostRow(
-                    h,
-                    onConnect = {
-                        val ready = if (h.usePassword) app.hosts.hasPassword(h.id)
-                            else h.keyId != null && app.keys.get(h.keyId) != null
-                        if (!ready) {
-                            Toast.makeText(ctx, res.getString(R.string.hosts_need_key), Toast.LENGTH_SHORT).show()
-                            onEdit(h.id, null)
-                        } else {
-                            onConnectHost(h)
-                        }
-                    },
-                    onEdit = { onEdit(h.id, null) },
-                )
-            }
+            items(hosts, key = { it.id }) { h -> HostRow(h, onConnect = { onConnect(h) }, onEdit = { onEdit(h.id, null) }) }
 
             if (peers.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.hosts_tailnet)) }
-                items(peers, key = { "peer-${it.dns}-${it.ip}" }) { p ->
-                    PeerRow(p) { onEdit(null, Host(name = p.name, address = p.dns.ifBlank { p.ip })) }
+                item { SectionHeader(stringResource(R.string.hosts_tailnet)) }
+                item {
+                    CardSurface {
+                        Column {
+                            peers.forEachIndexed { i, p ->
+                                if (i > 0) HorizontalDivider(Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                PeerRow(p) { onEdit(null, Host(name = p.name, address = p.dns.ifBlank { p.ip })) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -143,107 +197,200 @@ fun HostListScreen(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+private fun Header(hostCount: Int, sessionCount: Int, onKeys: () -> Unit, onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("PanoTerm", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                pluralStringResource(R.plurals.count_hosts, hostCount, hostCount) + " · " + pluralStringResource(R.plurals.count_open, sessionCount, sessionCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onKeys) {
+            Icon(Icons.Rounded.Key, contentDescription = stringResource(R.string.ssh_keys), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A rounded card on the screen background (white in the light theme). */
+@Composable
+fun CardSurface(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val shape = MaterialTheme.shapes.large
+    val c = MaterialTheme.colorScheme
+    val borderColor = c.outlineVariant
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = c.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor), content = content)
+    } else {
+        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = c.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor), content = content)
+    }
 }
 
 @Composable
 private fun TailscaleCard(
     state: String,
     authUrl: String?,
-    lastLog: String,
+    error: String,
     onLogin: (String) -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(if (state == "Running") Color(0xFF4CAF50) else Color(0xFFFFA000))
+    val running = state == "Running"
+    val color = when (state) {
+        "Running" -> Brand.Ok
+        "Error" -> Brand.Danger
+        else -> Brand.Waiting
+    }
+    CardSurface {
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
+            Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(color, size = 10.dp)
+                Spacer(Modifier.width(12.dp))
+                Text("Tailscale", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(8.dp))
-                Text("Tailscale: ${stateLabel(state)}", style = MaterialTheme.typography.titleMedium)
-            }
-            if (authUrl != null) {
-                Spacer(Modifier.size(8.dp))
-                Button(onClick = { onLogin(authUrl) }) { Text(stringResource(R.string.ts_login)) }
-            }
-            if (state == "Running") {
-                Row {
-                    TextButton(onClick = onRefresh) { Text(stringResource(R.string.ts_refresh)) }
-                    TextButton(onClick = onLogout) { Text(stringResource(R.string.logout)) }
+                Pill(stateLabel(state), color)
+                Spacer(Modifier.weight(1f))
+                if (running) {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.ts_refresh), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onLogout) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = stringResource(R.string.logout), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            if (state == "Error" && lastLog.isNotBlank()) {
-                Text(lastLog, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (authUrl != null) {
+                Button(onClick = { onLogin(authUrl) }, modifier = Modifier.padding(end = 12.dp, bottom = 8.dp)) { Text(stringResource(R.string.ts_login)) }
+            }
+            if (state == "Error" && error.isNotBlank()) {
+                Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 12.dp, bottom = 8.dp))
             }
         }
     }
 }
 
+/** A small colored label, e.g. "Connected". */
+@Composable
+private fun Pill(text: String, color: Color) {
+    // The status colors are bright; on the light theme's white the text needs a darker shade.
+    val fg = if (pano.dark) color else androidx.compose.ui.graphics.lerp(color, Color.Black, 0.5f)
+    Text(
+        text,
+        color = fg,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** A neutral tag next to a host's address ("tailnet", "tmux · main"). */
+@Composable
+private fun Tag(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 11.sp,
+        maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
 private fun stateLabel(s: String) = when (s) {
-    "Running" -> str(R.string.state_connected)
-    "NeedsLogin" -> str(R.string.ts_needs_login)
-    "NeedsMachineAuth" -> str(R.string.ts_needs_auth)
-    "Starting" -> str(R.string.ts_starting)
-    "Stopped" -> str(R.string.ts_stopped)
-    "Error" -> str(R.string.ts_error)
+    "Running" -> stringResource(R.string.state_connected)
+    "NeedsLogin" -> stringResource(R.string.ts_needs_login)
+    "NeedsMachineAuth" -> stringResource(R.string.ts_needs_auth)
+    "Starting" -> stringResource(R.string.ts_starting)
+    "Stopped" -> stringResource(R.string.ts_stopped)
+    "Error" -> stringResource(R.string.ts_error)
     else -> s
 }
 
 @Composable
-private fun SessionRow(s: TermSession, onClick: () -> Unit) {
-    val st by s.state.collectAsState()
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Dot(if (st == TermSession.State.CONNECTED) Color(0xFF4CAF50) else Color(0xFF9E9E9E))
-            Spacer(Modifier.width(8.dp))
-            Text(s.host.title + (s.label?.let { " · $it" } ?: ""), Modifier.weight(1f))
+private fun SessionRow(s: SessionItem, onClick: () -> Unit) {
+    val (color, label) = when (s.state) {
+        TermSession.State.CONNECTED -> agentColor(s.agent) to stringResource(R.string.state_connected)
+        TermSession.State.CONNECTING, TermSession.State.IDLE -> Brand.Waiting to stringResource(R.string.state_connecting)
+        TermSession.State.CLOSED -> Brand.Offline to stringResource(R.string.state_closed)
+    }
+    CardSurface(onClick = onClick) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (s.state == TermSession.State.CONNECTED) StateDot(s.agent, 10) else StatusDot(color, size = 10.dp)
+            Spacer(Modifier.width(12.dp))
             Text(
-                when (st) {
-                    TermSession.State.CONNECTED -> stringResource(R.string.state_connected)
-                    TermSession.State.CONNECTING, TermSession.State.IDLE -> stringResource(R.string.state_connecting)
-                    TermSession.State.CLOSED -> stringResource(R.string.state_closed)
-                },
-                style = MaterialTheme.typography.bodySmall,
+                s.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun HostRow(h: Host, onConnect: () -> Unit, onEdit: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onConnect)) {
-        Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(h.title, style = MaterialTheme.typography.titleMedium)
+    CardSurface(onClick = onConnect) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    buildString {
-                        append("${h.user}@${h.address}:${h.port}")
-                        if (h.useTailnet) append(" · tailnet")
-                        if (h.tmux) append(" · tmux(${h.tmuxSession})")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
+                    h.title.trim().take(1).uppercase().ifEmpty { "?" },
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold,
                 )
             }
-            OutlinedButton(onClick = onEdit, modifier = Modifier.padding(end = 8.dp)) { Text(stringResource(R.string.edit)) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(h.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${h.user}@${h.address}" + if (h.port != 22) ":${h.port}" else "",
+                    fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (h.useTailnet || h.tmux) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (h.useTailnet) Tag("tailnet")
+                        if (h.tmux) Tag("tmux · ${h.tmuxSession}")
+                    }
+                }
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
 private fun PeerRow(p: TailscaleManager.Peer, onAdd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dot(if (p.online) Color(0xFF4CAF50) else Color(0xFF616161))
-        Spacer(Modifier.width(8.dp))
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(if (p.online) Brand.Ok else Brand.Offline, size = 10.dp)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.name)
-            Text("${p.ip} · ${p.os}", style = MaterialTheme.typography.bodySmall)
+            Text(p.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${p.ip} · ${p.os}", fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            )
         }
-        Text(stringResource(R.string.add), color = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add), tint = MaterialTheme.colorScheme.primary)
     }
-}
-
-@Composable
-private fun Dot(c: Color) {
-    androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(CircleShape).background(c))
 }

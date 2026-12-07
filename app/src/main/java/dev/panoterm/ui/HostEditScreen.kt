@@ -69,7 +69,7 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (hostId == null) R.string.host_add else R.string.host_edit)) },
-                navigationIcon = { TextButton(onClick = onDone) { Text("←") } },
+                navigationIcon = { BackButton(onDone) },
             )
         },
     ) { pad ->

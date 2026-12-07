@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,16 +68,36 @@ fun d2Coding(): FontFamily {
 // ------------------------------------------------------------------ approval bar
 
 @Composable
-fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) = OnDarkBanner {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF1A237E)).padding(6.dp)) {
-        Text(prompt.question, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            prompt.options.forEach { (n, label) ->
-                Button(onClick = { onChoose(n) }) { Text("$n. ${label.take(28)}", maxLines = 1) }
+fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) {
+    val choice = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = pano.primarySoft, contentColor = pano.onPrimarySoft)
+    val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+    Column(Modifier.fillMaxWidth().background(pano.attention)) {
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Brand.Waiting))
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(Brand.Waiting)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    prompt.question, color = pano.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
             }
-            // Checkbox menu: numbers toggle; → goes on to Claude's "Submit answers" step.
-            if (prompt.multi) OutlinedButton(onClick = onNext) { Text(stringResource(R.string.approval_next)) }
-            OutlinedButton(onClick = onEsc) { Text("Esc") }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                prompt.options.forEach { (n, label) ->
+                    Button(onClick = { onChoose(n) }, colors = choice, contentPadding = pad, modifier = Modifier.height(40.dp)) {
+                        Text("$n. ${label.take(28)}", maxLines = 1)
+                    }
+                }
+                // Checkbox menu: numbers toggle; → goes on to Claude's "Submit answers" step.
+                if (prompt.multi) {
+                    Button(onClick = onNext, contentPadding = pad, modifier = Modifier.height(40.dp)) { Text(stringResource(R.string.approval_next)) }
+                }
+                OutlinedButton(
+                    onClick = onEsc, contentPadding = pad, modifier = Modifier.height(40.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, pano.grid),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = pano.fgMuted),
+                ) { Text("Esc") }
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ import dev.panoterm.R
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -29,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalView
@@ -135,7 +135,7 @@ fun SuggestionBar(items: List<dev.panoterm.term.Suggestion>, onPick: (dev.panote
             Box(
                 Modifier
                     .padding(horizontal = 3.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(if (pressed) pano.accent else pano.raised)
                     .pointerInput(s) {
                         awaitEachGesture {
@@ -193,7 +193,7 @@ fun KeyBar(
     altOn: Boolean,
     onKey: (BarKey) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(pano.bar).padding(horizontal = 2.dp, vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().background(pano.bar).padding(horizontal = 3.dp, vertical = 3.dp)) {
         if (showTmux) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 TmuxKeys.forEach { KeyCap(it, active = false, onKey = onKey) }
@@ -227,8 +227,8 @@ private fun CursorPad(k: BarKey, onKey: (BarKey) -> Unit) {
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .height(42.dp)
             .widthIn(min = 72.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (pressed) pano.keyPressed else pano.raised)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) pano.keyPressed else pano.key)
             .pointerInput(Unit) {
                 val step = 18.dp.toPx()
                 awaitEachGesture {
@@ -279,17 +279,24 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
 
     val bg = when {
         pressed -> pano.keyPressed
-        active -> Color(0xFF3D5AFE)
-        accent -> Color(0xFF2E7D32)
+        active -> pano.primarySoft
+        accent -> pano.primary
         else -> pano.key
+    }
+    val fg = when {
+        pressed -> pano.fg
+        active -> pano.onPrimarySoft
+        accent -> pano.onPrimary
+        else -> pano.fg
     }
     Box(
         Modifier
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .height(42.dp)
             .widthIn(min = if (wide) 84.dp else 44.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
+            .then(if (active && !pressed) Modifier.border(1.dp, pano.accent, RoundedCornerShape(10.dp)) else Modifier)
             .pointerInput(k) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -318,9 +325,9 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
     ) {
         Text(
             k.label,
-            color = if ((active || accent) && !pressed) Color.White else pano.fg,
+            color = fg,
             fontSize = if (wide) 16.sp else 15.sp,
-            fontWeight = if (wide) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (wide || active) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
         )
     }

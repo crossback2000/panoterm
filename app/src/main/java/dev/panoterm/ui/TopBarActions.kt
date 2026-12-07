@@ -4,6 +4,23 @@ import androidx.compose.ui.res.stringResource
 import dev.panoterm.str
 import dev.panoterm.R
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,22 +40,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.panoterm.App
 
-/** An action of the terminal's top bar: shown as [icon] there, as "[icon]  [label]" in the ⋮ menu. */
-data class TopAction(val id: String, val icon: String, val label: String)
+/** An action of the terminal's top bar: shown as [icon] there, as [icon] + [label] in the ⋮ menu. */
+data class TopAction(val id: String, val icon: ImageVector, val label: String)
 
 /** Every action that can be placed in the top bar (order here = order in the editor). */
 val ALL_TOP_ACTIONS: List<TopAction> get() = listOf(
-    TopAction("search", "🔍", str(R.string.top_search)),
-    TopAction("compose", "✎", str(R.string.top_compose)),
-    TopAction("palette", "⚡", str(R.string.top_palette)),
-    TopAction("image", "🖼", str(R.string.top_image)),
-    TopAction("attach", "📎", str(R.string.top_attach)),
-    TopAction("files", "📁", str(R.string.top_files)),
-    TopAction("ports", "⇄", str(R.string.top_ports)),
-    TopAction("paste", "📋", str(R.string.key_paste)),
-    TopAction("tmux", "⊞", str(R.string.top_tmux)),
-    TopAction("keyboard", "⌨", str(R.string.top_keyboard)),
-    TopAction("close", "✕", str(R.string.top_close)),
+    TopAction("search", Icons.Rounded.Search, str(R.string.top_search)),
+    TopAction("compose", Icons.Rounded.EditNote, str(R.string.top_compose)),
+    TopAction("palette", Icons.Rounded.Bolt, str(R.string.top_palette)),
+    TopAction("image", Icons.Rounded.Image, str(R.string.top_image)),
+    TopAction("attach", Icons.Rounded.AttachFile, str(R.string.top_attach)),
+    TopAction("files", Icons.Rounded.FolderOpen, str(R.string.top_files)),
+    TopAction("ports", Icons.Rounded.SwapHoriz, str(R.string.top_ports)),
+    TopAction("paste", Icons.Rounded.ContentPaste, str(R.string.key_paste)),
+    TopAction("tmux", Icons.Rounded.SpaceDashboard, str(R.string.top_tmux)),
+    TopAction("keyboard", Icons.Rounded.Keyboard, str(R.string.top_keyboard)),
+    TopAction("close", Icons.Rounded.PowerSettingsNew, str(R.string.top_close)),
 )
 
 val DEFAULT_TOP_IDS = listOf("files", "compose", "palette")
@@ -57,7 +74,17 @@ fun TopBarEditorDialog(app: App, onDismiss: () -> Unit) {
     val disabled = ALL_TOP_ACTIONS.map { it.id }.filter { it !in enabled }
     val byId = ALL_TOP_ACTIONS.associateBy { it.id }
     fun save(list: List<String>) = app.settings.update { it.copy(topBar = list) }
-    fun name(id: String) = byId[id]?.let { "${it.icon}  ${it.label}" } ?: id
+    @Composable
+    fun Name(id: String, modifier: Modifier = Modifier) {
+        val a = byId[id]
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (a != null) {
+                Icon(a.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(a?.label ?: id)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -74,7 +101,7 @@ fun TopBarEditorDialog(app: App, onDismiss: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         // Saving an empty list would mean "default"; keep at least one icon.
                         Checkbox(checked = true, enabled = enabled.size > 1, onCheckedChange = { save(enabled - id) })
-                        Text(name(id), Modifier.weight(1f))
+                        Name(id, Modifier.weight(1f))
                         TextButton(enabled = i > 0, onClick = {
                             val l = enabled.toMutableList(); l.add(i - 1, l.removeAt(i)); save(l)
                         }) { Text("▲") }
@@ -87,7 +114,7 @@ fun TopBarEditorDialog(app: App, onDismiss: () -> Unit) {
                 itemsIndexed(disabled, key = { _, id -> "off-$id" }) { _, id ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = false, onCheckedChange = { save(enabled + id) })
-                        Text(name(id))
+                        Name(id)
                     }
                 }
             }

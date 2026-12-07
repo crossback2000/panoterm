@@ -1,5 +1,9 @@
 package dev.panoterm.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -161,17 +165,12 @@ fun SearchBar(search: ScrollbackSearch, onClose: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
-        BarButton("▲", stringResource(R.string.search_older)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = true) }
-        BarButton("▼", stringResource(R.string.search_newer)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = false) }
-        BarButton("✕", stringResource(R.string.close), onClose)
+        BarButton(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.search_older)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = true) }
+        BarButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.search_newer)) { if (query != search.searched || search.count == null) enter(false) else search.step(older = false) }
+        BarButton(Icons.Rounded.Close, stringResource(R.string.close), onClose)
     }
 }
 
 @Composable
-private fun BarButton(label: String, description: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.height(44.dp).widthIn(min = 40.dp).semantics { contentDescription = description },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-    ) { Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp) }
-}
+private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) =
+    ToolIcon(icon, description, onClick = onClick)

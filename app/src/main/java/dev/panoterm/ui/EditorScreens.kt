@@ -52,7 +52,7 @@ fun KeyBarEditorScreen(app: App, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.keybar_edit_title)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
+                navigationIcon = { BackButton(onBack) },
                 actions = { TextButton(onClick = { save(emptyList()) }) { Text(stringResource(R.string.defaults)) } },
             )
         },
@@ -107,7 +107,7 @@ fun SnippetsEditorScreen(app: App, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.snippets_title)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
+                navigationIcon = { BackButton(onBack) },
                 actions = { TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add)) } },
             )
         },
