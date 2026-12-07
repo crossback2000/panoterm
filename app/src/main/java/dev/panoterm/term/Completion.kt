@@ -101,7 +101,7 @@ object Completion {
         s.append("c=\n")
         if (tmuxSession != null) {
             s.append("for t in tmux /opt/homebrew/bin/tmux /usr/local/bin/tmux \"\$HOME/.local/bin/tmux\"; do ")
-            s.append("c=\$(\$t display-message -p -t ${shq(tmuxSession)} \"#{pane_current_path}\" 2>/dev/null) && [ -n \"\$c\" ] && break; done\n")
+            s.append("c=\$(\$t -u display-message -p -t ${shq(tmuxSession)} \"#{pane_current_path}\" 2>/dev/null) && [ -n \"\$c\" ] && break; done\n")
         }
         s.append("[ -z \"\$c\" ] && c=${shq(fallbackCwd)}\n")
         s.append("case \"\$c\" in \"~\"*) c=\"\$HOME\${c#\"~\"}\";; esac\n")

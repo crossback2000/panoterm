@@ -283,7 +283,7 @@ private fun TailscaleCard(
 
 /** A small colored label, e.g. "Connected". */
 @Composable
-private fun Pill(text: String, color: Color) {
+internal fun Pill(text: String, color: Color) {
     // The status colors are bright; on the light theme's white the text needs a darker shade.
     val fg = if (pano.dark) color else androidx.compose.ui.graphics.lerp(color, Color.Black, 0.5f)
     Text(
