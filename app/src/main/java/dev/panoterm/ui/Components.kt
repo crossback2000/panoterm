@@ -78,3 +78,12 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
     )
 }
+
+/** A rounded tile with an icon: the leading mark of the app's cards (update, Tailscale). */
+@Composable
+fun IconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, container: Color, tint: Color, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(container),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
+}

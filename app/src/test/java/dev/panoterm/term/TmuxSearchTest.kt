@@ -6,6 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 
 class TmuxSearchTest {
@@ -46,38 +49,68 @@ class TmuxSearchTest {
 
     // ---- against a real tmux (skipped where there is none, e.g. CI) ----
 
-    private fun sh(cmd: String): String {
-        val p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
-        p.waitFor(10, TimeUnit.SECONDS)
-        return p.inputStream.bufferedReader().readText()
+    /**
+     * A private tmux server under [dir]: TMUX_TMPDIR points the app's commands at it, and TMUX /
+     * TMUX_PANE are removed so a test JVM started inside the user's tmux cannot reach that server.
+     */
+    private class PrivateTmux(val dir: File) {
+        val sock: File = run {
+            val uid = ProcessBuilder("id", "-u").start().inputStream.bufferedReader().readText().trim()
+            val d = Files.createDirectory(dir.toPath().resolve("tmux-$uid"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+            d.resolve("default").toFile()
+        }
+
+        fun sh(cmd: String): String {
+            val p = ProcessBuilder("env", "-u", "TMUX", "-u", "TMUX_PANE", "TMUX_TMPDIR=$dir", "LANG=C.UTF-8", "sh", "-c", cmd)
+                .redirectErrorStream(true).start()
+            p.waitFor(10, TimeUnit.SECONDS)
+            return p.inputStream.bufferedReader().readText()
+        }
+
+        /** tmux by explicit socket path: never the user's server. */
+        fun t(args: String) = sh("tmux -S '$sock' $args")
+
+        /** Same, with the arguments passed as they are (no shell in between). */
+        fun tmux(vararg args: String) {
+            ProcessBuilder(listOf("env", "-u", "TMUX", "-u", "TMUX_PANE", "LANG=C.UTF-8", "tmux", "-S", sock.path) + args)
+                .redirectErrorStream(true).start().waitFor(10, TimeUnit.SECONDS)
+        }
     }
 
+    private fun hasTmux() = runCatching {
+        ProcessBuilder("sh", "-c", "command -v tmux").start().inputStream.bufferedReader().readText().isNotBlank()
+    }.getOrDefault(false)
+
     @Test fun searchesTmuxHistory() {
-        assumeTrue(runCatching { sh("command -v tmux").isNotBlank() }.getOrDefault(false))
-        val s = "panoterm_test_${System.nanoTime()}"
-        ProcessBuilder(
-            "tmux", "new", "-d", "-s", s, "-x", "80", "-y", "10",
+        assumeTrue(hasTmux())
+        val dir = Files.createTempDirectory("pt-tmux").toFile()
+        val tm = PrivateTmux(dir)
+        val s = "panoterm_test"
+        tm.tmux(
+            "-f", "/dev/null", "-u", "new", "-d", "-s", s, "-x", "80", "-y", "10",
             "for i in \$(seq 1 40); do echo row \$i 안녕 it\\'s; done; sleep 30",
-        ).start().waitFor(10, TimeUnit.SECONDS)
+        )
         try {
             Thread.sleep(800)
-            fun pos() = sh("tmux display -p -t =$s: \"#{pane_in_mode} #{e|-:#{e|+:#{history_size},#{copy_cursor_y}},#{scroll_position}}\"").trim()
+            assumeTrue("private tmux server did not start", tm.sock.exists())
+            fun pos() = tm.t("display -p -t =$s: \"#{pane_in_mode} #{e|-:#{e|+:#{history_size},#{copy_cursor_y}},#{scroll_position}}\"").trim()
             val q = "안녕 it's"
-            assertEquals(40, TmuxSearch.parseCount(sh(TmuxSearch.command(s, TmuxSearch.Op.START, q))))
+            assertEquals(40, TmuxSearch.parseCount(tm.sh(TmuxSearch.command(s, TmuxSearch.Op.START, q))))
             val newest = pos()
             assertTrue(newest, newest.startsWith("1 "))
-            sh(TmuxSearch.command(s, TmuxSearch.Op.OLDER, q))
+            tm.sh(TmuxSearch.command(s, TmuxSearch.Op.OLDER, q))
             val older = pos()
             assertEquals(newest.substringAfter(' ').toInt() - 1, older.substringAfter(' ').toInt())
-            sh(TmuxSearch.command(s, TmuxSearch.Op.NEWER, q))
+            tm.sh(TmuxSearch.command(s, TmuxSearch.Op.NEWER, q))
             assertEquals(newest, pos())
-            sh(TmuxSearch.command(s, TmuxSearch.Op.END, q))
+            tm.sh(TmuxSearch.command(s, TmuxSearch.Op.END, q))
             assertTrue(pos().startsWith("0 "))
             // No match: count 0, copy mode untouched.
-            assertEquals(0, TmuxSearch.parseCount(sh(TmuxSearch.command(s, TmuxSearch.Op.START, "zzz"))))
+            assertEquals(0, TmuxSearch.parseCount(tm.sh(TmuxSearch.command(s, TmuxSearch.Op.START, "zzz"))))
             assertTrue(pos().startsWith("0 "))
         } finally {
-            sh("tmux kill-session -t =$s")
+            if (tm.sock.exists()) tm.t("kill-server")
+            dir.deleteRecursively()
         }
     }
 }

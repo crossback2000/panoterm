@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
@@ -254,10 +255,15 @@ private fun TailscaleCard(
         else -> Brand.Waiting
     }
     CardSurface {
-        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
-            Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(color, size = 10.dp)
-                Spacer(Modifier.width(12.dp))
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The same leading tile as the update card; its tint carries the state.
+                IconTile(
+                    Icons.Rounded.VpnLock,
+                    container = color.copy(alpha = 0.16f),
+                    tint = if (pano.dark) color else androidx.compose.ui.graphics.lerp(color, Color.Black, 0.45f),
+                )
+                Spacer(Modifier.width(14.dp))
                 Text("Tailscale", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(8.dp))
                 Pill(stateLabel(state), color)
@@ -272,10 +278,10 @@ private fun TailscaleCard(
                 }
             }
             if (authUrl != null) {
-                Button(onClick = { onLogin(authUrl) }, modifier = Modifier.padding(end = 12.dp, bottom = 8.dp)) { Text(stringResource(R.string.ts_login)) }
+                Button(onClick = { onLogin(authUrl) }, modifier = Modifier.padding(start = 54.dp, top = 8.dp, end = 12.dp)) { Text(stringResource(R.string.ts_login)) }
             }
             if (state == "Error" && error.isNotBlank()) {
-                Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 12.dp, bottom = 8.dp))
+                Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 54.dp, top = 6.dp, end = 12.dp))
             }
         }
     }
@@ -334,7 +340,15 @@ private fun SessionRow(s: SessionItem, onClick: () -> Unit) {
                 s.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Connected: say what the agent is doing (the reason to open this session now).
+            when {
+                s.state == TermSession.State.CONNECTED && s.agent == AgentState.WAITING ->
+                    Pill(stringResource(R.string.agent_state_waiting), Brand.Waiting)
+                s.state == TermSession.State.CONNECTED && s.agent == AgentState.WORKING ->
+                    Pill(stringResource(R.string.agent_state_working), Brand.Working)
+                else -> Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(4.dp))
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -13,6 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -166,6 +172,35 @@ class DesignRenderTest {
             // The cards drew something other than the screen background near the top.
             val bg = panoColorScheme(light).background.toArgb()
             assertTrue((0 until 1200 step 7).any { x -> bmp.getPixel(x, 120) != bg })
+        }
+    }
+
+    /** The grouped settings look (design-settings-*.png): header, card rows, footnote. */
+    @Test
+    fun settingsGroups() {
+        for (light in listOf(false, true)) {
+            render("settings", light) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Group("Theme", androidx.compose.material.icons.Icons.Rounded.Palette, footer = "Follows the system unless you pick one.") {
+                        ChoiceRow("System", true) {}
+                        ChoiceRow("Dark", false) {}
+                        ChoiceRow("Light", false) {}
+                    }
+                    Group("Backup", androidx.compose.material.icons.Icons.Rounded.Backup, footer = "Hosts, keys and snippets in one encrypted file.") {
+                        NavRow("Export", androidx.compose.material.icons.Icons.Rounded.Upload) {}
+                        NavRow("Import", androidx.compose.material.icons.Icons.Rounded.Download) {}
+                    }
+                    Group("Claude Code", androidx.compose.material.icons.Icons.Rounded.AutoAwesome) {
+                        Toggle("Status tabs", "Working (blue) / needs input (amber) per session and tmux window", true) {}
+                        Toggle("Approval buttons", null, false) {}
+                        Toggle("Disabled option", "Needs the setting above", false, enabled = false) {}
+                    }
+                    Group(null, null) {
+                        InfoRow("Version 1.7.2")
+                        NavRow("Check now", androidx.compose.material.icons.Icons.Rounded.Refresh) {}
+                    }
+                }
+            }
         }
     }
 }
