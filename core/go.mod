@@ -6,7 +6,7 @@ require (
 	github.com/pkg/sftp v1.13.13
 	golang.org/x/crypto v0.59.0
 	golang.org/x/mobile v0.0.0-20261117202452-47699113848a
-	tailscale.com v1.106.0
+	tailscale.com v1.106.1
 )
 
 require (
