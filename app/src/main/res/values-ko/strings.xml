@@ -86,6 +86,8 @@
     <string name="snippet_claude_continue">claude 이어하기</string>
     <string name="backup_not_ptbak">PanoTerm 백업 파일이 아닙니다</string>
     <string name="backup_bad_pw">암호가 틀렸거나 파일이 손상되었습니다</string>
+    <string name="agent_state_working">작업 중</string>
+    <string name="agent_state_waiting">입력 대기</string>
     <string name="agent_waiting_suffix"> · 대기</string>
     <string name="service_sessions">SSH 세션 %1$d개 연결 유지 중</string>
     <string name="shortcut_unsupported">이 런처는 바로가기 고정을 지원하지 않습니다</string>

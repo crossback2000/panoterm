@@ -87,6 +87,8 @@
     <string name="snippet_claude_continue">Continue claude</string>
     <string name="backup_not_ptbak">Not a PanoTerm backup file</string>
     <string name="backup_bad_pw">Wrong password or damaged file</string>
+    <string name="agent_state_working">Working</string>
+    <string name="agent_state_waiting">Needs input</string>
     <string name="agent_waiting_suffix"> · waiting</string>
     <string name="service_sessions">Keeping %1$d SSH session(s) connected</string>
     <string name="shortcut_unsupported">This launcher doesn\'t support pinned shortcuts</string>

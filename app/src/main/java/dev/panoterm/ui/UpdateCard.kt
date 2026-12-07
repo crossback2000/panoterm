@@ -3,9 +3,7 @@ package dev.panoterm.ui
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -33,11 +30,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +98,7 @@ fun UpdatePanel(
     CardSurface(Modifier.animateContentSize()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                LeadingIcon(
+                IconTile(
                     when (state) {
                         is State.Available -> Icons.Rounded.SystemUpdate
                         is State.Downloading -> Icons.Rounded.Downloading
@@ -211,14 +206,6 @@ fun UpdatePanel(
             }
         }
     }
-}
-
-@Composable
-private fun LeadingIcon(icon: ImageVector, container: Color, tint: Color) {
-    Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(container),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable
