@@ -145,6 +145,9 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 
 - Fractional scroll accumulates, and the leftover is dropped when the direction turns. The wheel has no momentum (touchpad momentum comes from the system).
 - Clicks and drags take the same path as touch.
+- A vertical touch swipe moves the scrollback on the normal screen and sends one wheel event a line on an alternate screen with mouse mode on. tmux copy mode moves 5 lines a wheel event (its default `WheelUpPane` / `WheelDownPane` bindings), so while copy mode shows, a swipe sends one event per 5 lines and the text keeps pace with the finger. A hardware wheel always sends one event a notch.
+- tmux sessions open with `mouse on`. tmux then always turns mouse mode on, so programs that take the mouse themselves (Claude Code's full-screen mode) get the wheel events, and for the others (a shell, Antigravity CLI's default mode) tmux scrolls its history in copy mode. With `mouse off`, tmux only passes the inner program's mouse mode outward, and a swipe does nothing in such programs.
+- In copy mode tmux takes keys as its own commands, so typed input would be lost. `TerminalView` therefore spots copy mode by the position indicator at the right end of the first row (`[12/345]`), and while it shows, `TermSession.send` puts a `q` in front of typed input, pastes and buttons to leave copy mode first (a lone Esc becomes just `q`). The `q` goes once until the indicator is gone. Terminal replies and mouse reports go out unchanged through `reply`.
 
 ### 5.4 On-screen key bar
 
@@ -160,7 +163,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 |---|---|
 | Connect | Wait for tsnet → SSH handshake → host key check (TOFU) → PTY request → tmux attach script |
 | Authentication | Public key (software key or delegated hardware key signing) or password (`password`, `keyboard-interactive`). A rejected password is not sent again. |
-| tmux | tmux is looked up in the standard paths plus Homebrew, linuxbrew, `~/.local/bin` and nix, and attached with `tmux new -A -s <session>`. The tmux server is started detached from the login session, so it survives servers that kill user processes on logout (`KillUserProcesses=yes`). Without tmux, a plain shell opens and installation is offered. |
+| tmux | tmux is looked up in the standard paths plus Homebrew, linuxbrew, `~/.local/bin` and nix, and attached with `tmux new -A -s <session>`. The tmux server is started detached from the login session, so it survives servers that kill user processes on logout (`KillUserProcesses=yes`). Unless the user's tmux config sets `mouse`, the session gets `mouse on` (5.3). Without tmux, a plain shell opens and installation is offered. |
 | Keepalive | `keepalive@openssh.com` every 15 seconds, with at most one outstanding. The connection is dropped only after 3 consecutive intervals (about 45–60 seconds) without a reply, so short stalls on mobile networks (Wi-Fi↔LTE handover, Doze) do not end the session. |
 | Reconnect | After a drop, retries at 1, 2, 4 … up to 30 second intervals, at most 30 times, and immediately when the network returns. No reconnect after a user disconnect or a refused login (to avoid account or IP lockouts by fail2ban and similar). |
 | Background | A foreground service runs while a session is open, with a partial wake lock held with a 2-hour limit and renewed every hour. Both are released when all sessions close. |

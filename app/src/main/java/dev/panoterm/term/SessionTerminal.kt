@@ -33,7 +33,8 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
         // Session-level: must work whether or not a screen is open.
         override fun onReady(cols: Int, rows: Int) = session.onTerminalSize(cols, rows)
         override fun onResize(cols: Int, rows: Int) = session.onTerminalSize(cols, rows)
-        override fun onTermData(bytes: ByteArray) = session.send(bytes)
+        override fun onTermData(bytes: ByteArray) = session.reply(bytes)
+        override fun onTmuxCopyMode(shown: Boolean) { session.tmuxCopyMode = shown }
         override fun onModes(appCursor: Boolean, bracketedPaste: Boolean) {
             session.appCursor = appCursor
             session.bracketedPaste = bracketedPaste

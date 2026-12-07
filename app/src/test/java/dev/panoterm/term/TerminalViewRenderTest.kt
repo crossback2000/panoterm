@@ -47,6 +47,8 @@ class TerminalViewRenderTest {
         override fun onSelectStart() {}
         override fun onSelection(active: Boolean, dragging: Boolean, rect: android.graphics.Rect?, kind: String, next: String) {}
         override fun onPasteMenu(x: Int, y: Int) {}
+        val copyMode = mutableListOf<Boolean>()
+        override fun onTmuxCopyMode(shown: Boolean) { copyMode.add(shown) }
     }
 
     private fun newView(w: Int, h: Int, font: Int = 14, rec: Recorder = Recorder()): TerminalView {
@@ -370,5 +372,60 @@ class TerminalViewRenderTest {
         v.setLightTheme(false)
         b = render(v, "dark-again")
         assertEquals(Color.BLACK, b.getPixel(b.width - 3, b.height - 3))
+    }
+
+    /** tmux copy mode (a swipe scrolled tmux history) is told apart by its position indicator. */
+    @Test fun tmuxCopyModeIndicator() {
+        val rec = Recorder()
+        val v = newView(1000, 600, rec = rec)
+        // Normal screen: never copy mode, whatever the first row says.
+        v.write("text [3/10]\r\n".toByteArray()); idle()
+        assertEquals(false, v.tmuxCopyModeShown())
+        // tmux on the alternate screen, scrolled: "[12/345]" right-aligned on the first row.
+        v.write("\u001b[?1049h\u001b[H\u001b[2Jline 1\u001b[1;30H\u001b[30;43m[12/345]\u001b[0m".toByteArray()); idle()
+        assertTrue(v.tmuxCopyModeShown())
+        // With search results after it (mode-style: inverse here).
+        v.write("\u001b[1;20H\u001b[7m[3/345] (2 results)\u001b[0m".toByteArray()); idle()
+        assertTrue(v.tmuxCopyModeShown())
+        // Plain program output ending in "[n/m]" is not tmux's indicator.
+        v.write("\u001b[1;1H\u001b[2Kbuilding [3/10]".toByteArray()); idle()
+        assertEquals(false, v.tmuxCopyModeShown())
+        // Back to live output: the indicator is gone.
+        v.write("\u001b[1;1H\u001b[2Kprompt> ".toByteArray()); idle()
+        assertEquals(false, v.tmuxCopyModeShown())
+        assertEquals(listOf(true, false), rec.copyMode)
+    }
+
+    /** A swipe in tmux copy mode sends one wheel event per 5 lines (tmux moves 5 an event); elsewhere one a line. */
+    @Test fun swipeInTmuxCopyModeKeepsUpWithTheFinger() {
+        val rec = Recorder()
+        val v = newView(1000, 600, rec = rec)
+        v.write("\u001b[?1049h\u001b[?1000h\u001b[?1006h\u001b[H\u001b[2Jlive".toByteArray()); idle()
+        fun events(s: String) = Regex("\u001b\\[<(64|65);").findAll(s).map { if (it.groupValues[1] == "64") -1 else 1 }.toList()
+        // Not in copy mode (Claude Code full screen, or the swipe that starts copy mode): one event a line.
+        rec.sent.setLength(0)
+        v.scrollBy(-3)
+        assertEquals(listOf(-1, -1, -1), events(rec.sent.toString()))
+        // tmux copy mode on screen: 12 lines up → 2 events (10 lines), 2 lines left over.
+        v.write("\u001b[1;30H\u001b[30;43m[12/345]\u001b[0m".toByteArray()); idle()
+        rec.sent.setLength(0)
+        repeat(12) { v.scrollBy(-1) }
+        assertEquals(listOf(-1, -1), events(rec.sent.toString()))
+        // 3 more lines: with the 2 left over, one more event.
+        rec.sent.setLength(0)
+        v.scrollBy(-3)
+        assertEquals(listOf(-1), events(rec.sent.toString()))
+        // Turning around drops the leftover: 2 lines up stay pending, then 4 lines down send
+        // nothing and the 5th sends one (keeping the -2 would need 7).
+        rec.sent.setLength(0)
+        v.scrollBy(-2)
+        v.scrollBy(4)
+        assertEquals(emptyList<Int>(), events(rec.sent.toString()))
+        v.scrollBy(1)
+        assertEquals(listOf(1), events(rec.sent.toString()))
+        // A hardware wheel keeps one event a notch, copy mode or not.
+        rec.sent.setLength(0)
+        v.scrollBy(-1, touch = false)
+        assertEquals(listOf(-1), events(rec.sent.toString()))
     }
 }
