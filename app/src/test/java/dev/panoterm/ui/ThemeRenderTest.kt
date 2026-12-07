@@ -10,10 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import dev.panoterm.term.ApprovalPrompt
@@ -41,10 +37,9 @@ import java.time.Duration
 class ThemeRenderTest {
     private fun render(light: Boolean): Bitmap {
         val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val p = if (light) Palette.Light else Palette.Dark
         act.setContent {
-            MaterialTheme(colorScheme = if (light) lightColorScheme() else darkColorScheme()) {
-                CompositionLocalProvider(LocalPalette provides p) {
+            PanoTheme(light) {
+                run {
                     Column(Modifier.fillMaxSize().background(pano.screen)) {
                         SuggestionBar(listOf(Suggestion("/compact", "/compact", "summarize"), Suggestion("/clear", "/clear"))) {}
                         KeyBar(
@@ -92,7 +87,9 @@ class ThemeRenderTest {
             val pairs = listOf(
                 p.fg to p.bg, p.fg to p.panel, p.fg to p.bar, p.fg to p.key, p.fg to p.raised,
                 p.body to p.bg, p.dim to p.bg, p.dim to p.bar, p.accent to p.raised, p.chipFg to p.raised,
-                p.error to p.bar, p.link to p.bar, p.fgMuted to p.bg,
+                p.error to p.bar, p.link to p.bar, p.fgMuted to p.bg, p.fgMuted to p.bar,
+                p.onPrimary to p.primary, p.onPrimarySoft to p.primarySoft, p.fg to p.attention, p.fgMuted to p.attention,
+                p.onWarn to p.warnBg, p.onDanger to p.dangerBg, p.accent to p.bar,
             )
             for ((t, s) in pairs) {
                 val c = contrast(t.toArgb(), s.toArgb())

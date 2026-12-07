@@ -27,8 +27,8 @@ android {
         minSdk = 31
         targetSdk = 37
         // -PvCode / -PvName only for local update testing.
-        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10602
-        versionName = (project.findProperty("vName") as String?) ?: "1.6.2"
+        versionCode = (project.findProperty("vCode") as String?)?.toInt() ?: 10700
+        versionName = (project.findProperty("vName") as String?) ?: "1.7.0"
         ndk {
             abiFilters += "arm64-v8a" // Galaxy S25 Ultra
             // -PwithX86 adds the emulator ABI to any build type (local testing only).
@@ -119,6 +119,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    // Rounded icon set for bars and menus; R8 keeps only the icons used.
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("androidx.biometric:biometric:1.1.0")

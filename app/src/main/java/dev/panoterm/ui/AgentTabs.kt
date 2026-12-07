@@ -42,16 +42,11 @@ import dev.panoterm.term.AgentState
 import dev.panoterm.term.TermSession
 import dev.panoterm.term.TmuxWindow
 
-private val Working = Color(0xFF42A5F5)
-private val Waiting = Color(0xFFFFB300)
-private val Idle = Color(0xFF66BB6A)
-private val Offline = Color(0xFF757575)
-
 fun agentColor(s: AgentState): Color = when (s) {
-    AgentState.WAITING -> Waiting
-    AgentState.WORKING -> Working
-    AgentState.IDLE -> Idle
-    AgentState.OFFLINE -> Offline
+    AgentState.WAITING -> Brand.Waiting
+    AgentState.WORKING -> Brand.Working
+    AgentState.IDLE -> Brand.Ok
+    AgentState.OFFLINE -> Brand.Offline
 }
 
 /**
@@ -68,10 +63,10 @@ fun AgentTabs(sessions: List<TermSession>, current: TermSession, onSwitch: (Term
     val showWindows = windows.size > 1
     if (sessions.size < 2 && !showWindows) return
     Row(
-        Modifier.fillMaxWidth().height(32.dp).background(pano.bg)
-            .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().height(36.dp).background(pano.bar)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (sessions.size > 1) {
             sessions.forEach { s -> SessionChip(s, s.id == current.id) { if (s.id != current.id) onSwitch(s) } }
@@ -99,26 +94,26 @@ private fun WindowChip(w: TmuxWindow, onTap: () -> Unit) {
 
 @Composable
 private fun Chip(label: String, state: AgentState, selected: Boolean, onTap: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(50)
     val bg = when {
-        state == AgentState.WAITING -> Color(0x40FFB300)
+        state == AgentState.WAITING -> Brand.Waiting.copy(alpha = 0.18f)
         selected -> pano.raised
         else -> pano.panel
     }
     Row(
         Modifier.clip(shape).background(bg)
-            .then(if (selected) Modifier.border(1.dp, Color(0xFF90A4AE), shape) else Modifier)
+            .then(if (selected) Modifier.border(1.dp, pano.accent.copy(alpha = 0.6f), shape) else Modifier)
             // No focus taken: the soft keyboard stays attached to the terminal.
             .pointerInput(onTap) { detectTapGestures { onTap() } }
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StateDot(state)
         Spacer(Modifier.width(5.dp))
         Text(
             label + if (state == AgentState.WAITING) stringResource(R.string.agent_waiting_suffix) else "",
-            color = pano.fg, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) pano.fg else pano.fgMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.widthIn(max = 150.dp),
         )
     }

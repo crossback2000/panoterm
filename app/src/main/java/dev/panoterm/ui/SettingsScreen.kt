@@ -1,8 +1,12 @@
 package dev.panoterm.ui
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import dev.panoterm.R
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +65,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
+                navigationIcon = { BackButton(onBack) },
             )
         },
     ) { pad ->
@@ -104,9 +108,9 @@ fun SettingsScreen(
             }
 
             Section(stringResource(R.string.settings_keyboard))
-            TextButton(onClick = onKeyBar) { Text(stringResource(R.string.settings_edit_keybar)) }
-            TextButton(onClick = { topBarEdit = true }) { Text(stringResource(R.string.settings_edit_topbar)) }
-            TextButton(onClick = onSnippets) { Text(stringResource(R.string.settings_edit_snippets)) }
+            NavRow(stringResource(R.string.settings_edit_keybar), onKeyBar)
+            NavRow(stringResource(R.string.settings_edit_topbar)) { topBarEdit = true }
+            NavRow(stringResource(R.string.settings_edit_snippets), onSnippets)
             Toggle(stringResource(R.string.settings_caps_ctrl), stringResource(R.string.settings_caps_ctrl_sub), v.capsAsCtrl) { b ->
                 app.settings.update { it.copy(capsAsCtrl = b) }
             }
@@ -182,13 +186,13 @@ fun SettingsScreen(
                 stringResource(R.string.settings_update_note),
                 style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = {
+            NavRow(stringResource(R.string.settings_check_now)) {
                 app.updates.check(force = true)
                 android.widget.Toast.makeText(ctx, res.getString(R.string.settings_checking), android.widget.Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.settings_check_now)) }
+            }
 
             Section(stringResource(R.string.settings_about))
-            TextButton(onClick = onLicenses) { Text(stringResource(R.string.settings_licenses)) }
+            NavRow(stringResource(R.string.settings_licenses), onLicenses)
         }
     }
 
@@ -248,17 +252,33 @@ private fun BackupPasswordDialog(export: Boolean, onDismiss: () -> Unit, onConfi
 
 @Composable
 private fun Section(title: String) {
-    HorizontalDivider(Modifier.padding(top = 8.dp))
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+    HorizontalDivider(Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    SectionHeader(title, Modifier.padding(top = 2.dp))
+}
+
+/** A row that opens another screen or runs an action: title and a chevron. */
+@Composable
+private fun NavRow(title: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
 private fun Toggle(title: String, sub: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }

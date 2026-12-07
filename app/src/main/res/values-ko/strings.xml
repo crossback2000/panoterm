@@ -101,6 +101,7 @@
     <string name="file_binary">바이너리 파일이라 열 수 없어요</string>
     <string name="cant_open">열 수 없습니다</string>
     <string name="fb_refresh">⟳  새로고침</string>
+    <string name="fb_up">상위 폴더</string>
     <string name="fb_terminal_dir">📍  터미널 위치로</string>
     <string name="fb_home">🏠  홈 폴더</string>
     <string name="fb_enter_path">✎  경로 직접 입력</string>
@@ -171,7 +172,7 @@
     <string name="key_delete_text">\'%1$s\' 키를 삭제합니다. 되돌릴 수 없습니다.</string>
     <string name="hosts_open_sessions">열린 세션</string>
     <string name="hosts_saved">저장된 호스트</string>
-    <string name="hosts_empty">아직 호스트가 없습니다. + 버튼이나 아래 Tailnet 기기에서 추가하세요.</string>
+    <string name="hosts_empty">아직 호스트가 없습니다. 호스트 추가를 누르거나 아래 Tailnet 기기에서 고르세요.</string>
     <string name="hosts_need_key">SSH 키나 비밀번호를 먼저 지정하세요</string>
     <string name="hosts_tailnet">Tailnet 기기</string>
     <string name="ts_login">Tailscale 로그인 (브라우저)</string>
@@ -187,6 +188,11 @@
     <string name="state_closed">끊김</string>
     <string name="edit">편집</string>
     <string name="add">+ 추가</string>
+    <string name="back">뒤로</string>
+    <string name="more">더 보기</string>
+    <plurals name="count_open">
+        <item quantity="other">열린 세션 %1$d개</item>
+    </plurals>
     <string name="upload_done">업로드 완료: 경로를 입력했습니다</string>
     <plurals name="upload_done_many">
         <item quantity="other">%d개 업로드 완료: 경로를 입력했습니다</item>
