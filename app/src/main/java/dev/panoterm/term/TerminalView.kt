@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Magnifier
 import androidx.core.graphics.withScale
 import androidx.core.net.toUri
+import dev.panoterm.term.vt.Attr
 import dev.panoterm.term.vt.Bg
 import dev.panoterm.term.vt.CellData
 import dev.panoterm.term.vt.Content
@@ -83,6 +84,8 @@ class TerminalView(ctx: Context) : View(ctx) {
         fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String)
         /** Long-press on blank space at ([x], [y]) view pixels: offer paste. */
         fun onPasteMenu(x: Int, y: Int)
+        /** tmux copy mode appeared on or left the screen ([tmuxCopyModeShown]). */
+        fun onTmuxCopyMode(shown: Boolean) {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -221,6 +224,8 @@ class TerminalView(ctx: Context) : View(ctx) {
             cb?.onModes(term.applicationCursorKeys, term.bracketedPasteMode)
         }
         if (term.isAltBuffer != altBefore) clearSelectionInternal(report = true)
+        val copyMode = tmuxCopyModeShown()
+        if (copyMode != lastCopyMode) { lastCopyMode = copyMode; cb?.onTmuxCopyMode(copyMode) }
         if (term.buffer.ydisp != ydispBefore || scrolled) {
             scrolled = false
             if (selection != null) checkSelectionMarkers()
@@ -229,6 +234,24 @@ class TerminalView(ctx: Context) : View(ctx) {
         restartBlink()
         scheduleAnalyze()
         requestFrame()
+    }
+
+    private var lastCopyMode = false
+
+    /**
+     * tmux copy mode is on screen: tmux draws on the alternate screen and puts its scroll position
+     * ("[12/345]", maybe followed by search results) at the right end of the pane's first row,
+     * in its mode-style colors. Requiring the color keeps program output that happens to end
+     * in "[3/10]" from counting.
+     */
+    internal fun tmuxCopyModeShown(): Boolean {
+        if (!term.isAltBuffer) return false
+        val line = term.buffer.lines[term.buffer.ydisp] ?: return false
+        val cols = ArrayList<Int>()
+        val m = TMUX_POSITION.find(line.translateToString(true, outColumns = cols)) ?: return false
+        val col = cols[m.range.first]
+        return line.getBg(col) and Attr.CM_MASK != Attr.CM_DEFAULT ||
+            line.getFg(col) and Fg.INVERSE != 0
     }
 
     // Synchronized output (DECSET 2026): hold the frame until the program ends it, at most 1 s.
@@ -404,16 +427,16 @@ class TerminalView(ctx: Context) : View(ctx) {
         val bold = fg and Fg.BOLD != 0
         var dim = bg and Bg.DIM != 0
         fun palette(v: Int, mode: Int, isFg: Boolean): Int = when (mode) {
-            dev.panoterm.term.vt.Attr.CM_P16, dev.panoterm.term.vt.Attr.CM_P256 -> {
+            Attr.CM_P16, Attr.CM_P256 -> {
                 var idx = v and 0xFF
                 if (isFg && bold && idx < 8) idx += 8
                 theme.ansi[idx]
             }
-            dev.panoterm.term.vt.Attr.CM_RGB -> v and 0xFFFFFF
+            Attr.CM_RGB -> v and 0xFFFFFF
             else -> -1
         }
-        val fgMode = fg and dev.panoterm.term.vt.Attr.CM_MASK
-        val bgMode = bg and dev.panoterm.term.vt.Attr.CM_MASK
+        val fgMode = fg and Attr.CM_MASK
+        val bgMode = bg and Attr.CM_MASK
         var fgC: Int
         var bgC: Int
         var drawBg: Boolean
@@ -430,7 +453,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         // Palette colors only (a program's own RGB is left alone): text the palette leaves too
         // close to its cell, like tmux's black-on-green status line in the light theme, takes
         // the theme's foreground or background, whichever stands out more.
-        if (drawBg && fgMode != dev.panoterm.term.vt.Attr.CM_RGB && bgMode != dev.panoterm.term.vt.Attr.CM_RGB) {
+        if (drawBg && fgMode != Attr.CM_RGB && bgMode != Attr.CM_RGB) {
             fgC = readableOn(bgC, fgC, theme.foreground, theme.background)
         }
         if (selected) {
@@ -571,9 +594,9 @@ class TerminalView(ctx: Context) : View(ctx) {
         if (underline != 0) {
             val ext = if (bg and Bg.HAS_EXTENDED != 0) line.getExtended(x) else null
             val uc = ext?.underlineColor ?: 0
-            if (uc and dev.panoterm.term.vt.Attr.CM_MASK != 0) {
-                linePaint.color = (color and 0xFF000000.toInt()) or when (uc and dev.panoterm.term.vt.Attr.CM_MASK) {
-                    dev.panoterm.term.vt.Attr.CM_RGB -> uc and 0xFFFFFF
+            if (uc and Attr.CM_MASK != 0) {
+                linePaint.color = (color and 0xFF000000.toInt()) or when (uc and Attr.CM_MASK) {
+                    Attr.CM_RGB -> uc and 0xFFFFFF
                     else -> term.theme.ansi[uc and 0xFF]
                 }
             }
@@ -706,20 +729,34 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var wheelCol = 0
     private var wheelRow = 0
 
-    /** Scroll by [n] lines (+ = towards newer output): the scrollback, or the program's own (mouse wheel). */
-    private fun scrollBy(n: Int) {
+    /**
+     * Scroll by [n] lines (+ = towards newer output): the scrollback, or the program's own (mouse wheel).
+     * A finger ([touch]) sends a wheel event a line; but tmux copy mode moves [TMUX_WHEEL_LINES]
+     * lines an event, so there it gets one event per that many lines and the text keeps up with
+     * the finger. A hardware wheel keeps one event a notch, as desktop terminals send it.
+     */
+    internal fun scrollBy(n: Int, touch: Boolean = true) {
         if (n == 0) return
         if (!term.isAltBuffer) {
             term.scrollLines(n)
             afterViewScroll()
             return
         }
-        if (term.mouseEventsActive) {
-            repeat(min(abs(n), 10)) {
-                term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (n > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
-            }
+        if (!term.mouseEventsActive) return
+        var events = n
+        if (touch && tmuxCopyModeShown()) {
+            if (copyModeAcc * n < 0) copyModeAcc = 0 // turned around
+            copyModeAcc += n
+            events = copyModeAcc / TMUX_WHEEL_LINES
+            copyModeAcc -= events * TMUX_WHEEL_LINES
+        } else copyModeAcc = 0
+        repeat(min(abs(events), 10)) {
+            term.mouse(Terminal.MouseEvent(wheelCol, wheelRow, 0, 0, Terminal.MOUSE_WHEEL, if (events > 0) Terminal.MOUSE_DOWN else Terminal.MOUSE_UP))
         }
     }
+
+    /** Lines a finger moved in tmux copy mode that have not made up a wheel event yet. */
+    private var copyModeAcc = 0
 
     private var wheelAcc = 0f
 
@@ -748,7 +785,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                 if (term.isAltBuffer && !mouse) {
                     val key = "\u001b" + (if (term.applicationCursorKeys) "O" else "[") + (if (n > 0) "B" else "A")
                     cb?.onTermData(key.repeat(abs(n)).toByteArray())
-                } else scrollBy(n)
+                } else scrollBy(n, touch = false)
             }
         }
         return true
@@ -1537,6 +1574,10 @@ class TerminalView(ctx: Context) : View(ctx) {
         }
 
         const val SCROLLBACK = 10000
+        /** tmux copy-mode position indicator at the end of the first row (3.5+ may put a time before it). */
+        private val TMUX_POSITION = Regex("""\[\d+/\d+]( \(.*\))?$""")
+        /** Lines tmux copy mode moves a wheel event (its default WheelUpPane / WheelDownPane bindings). */
+        private const val TMUX_WHEEL_LINES = 5
         private const val WHEEL_LINES = 3 // lines a wheel notch moves the scrollback
         private const val LONG_PRESS_MS = 380L // a bit under Android's 400 ms long-press, so hold-then-drag selects
         private const val BLINK_MS = 600L

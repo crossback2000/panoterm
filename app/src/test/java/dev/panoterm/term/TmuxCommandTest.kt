@@ -29,6 +29,13 @@ class TmuxCommandTest {
         assertTrue(cmd.indexOf("systemd-run") < cmd.indexOf("-u new -A -s main"))
     }
 
+    /** Mouse on, so a swipe scrolls tmux history; not when the user's tmux config sets the mouse. */
+    @Test fun turnsMouseOnUnlessConfigured() {
+        assertTrue(cmd.contains("-u new -A -s main \\; set -q mouse on"))
+        assertTrue(cmd.contains("grep -qsw mouse \"\$HOME/.tmux.conf\""))
+        assertTrue(cmd.indexOf("grep -qsw mouse") < cmd.indexOf("set -q mouse on"))
+    }
+
     @Test fun installerIsQuotedSafelyAndCoversPackageManagers() {
         val inst = TermSession.installTmuxCommand("main")
         assertTrue(inst.startsWith("exec sh -c '") && inst.endsWith("'"))

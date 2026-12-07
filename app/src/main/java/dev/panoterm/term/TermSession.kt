@@ -234,11 +234,34 @@ class TermSession(
 
     // ---- input ----
 
+    /**
+     * Typed input (keys, paste, buttons). A swipe scrolls tmux history in tmux copy mode, which
+     * would swallow keys as its own commands: so while copy mode shows, `q` leaves it first and
+     * the input reaches the program. Esc alone only leaves copy mode.
+     */
     fun send(b: ByteArray) {
+        if (b.isEmpty()) return
+        if (tmuxCopyMode && !copyModeExitSent && tmuxName() != null) {
+            copyModeExitSent = true
+            reply(if (b.size == 1 && b[0] == 0x1b.toByte()) byteArrayOf('q'.code.toByte()) else byteArrayOf('q'.code.toByte()) + b)
+            return
+        }
+        reply(b)
+    }
+
+    /** Bytes for the program as they are: replies and mouse reports from the terminal, and [send]. */
+    fun reply(b: ByteArray) {
         if (b.isEmpty()) return
         activity.onInput()
         writer.execute { runCatching { go?.write(b) } }
     }
+
+    /** tmux copy mode is on screen (reported by the terminal view). Main thread. */
+    var tmuxCopyMode = false
+        set(value) { field = value; if (!value) copyModeExitSent = false }
+
+    /** `q` already went out for the copy mode on screen: no second one until it has gone. */
+    private var copyModeExitSent = false
 
     fun send(s: String) = send(s.toByteArray())
 
@@ -484,6 +507,11 @@ class TermSession(
                     "if ! \"\$T\" list-sessions >/dev/null 2>&1 && command -v systemd-run >/dev/null 2>&1; then " +
                     "R=\"\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}\"; " +
                     "[ -S \"\$R/bus\" ] && XDG_RUNTIME_DIR=\"\$R\" systemd-run --user --scope -q --collect \"\$T\" -u new-session -d -s $name >/dev/null 2>&1; fi; " +
+                // Mouse on, unless the user's tmux config says otherwise: then a swipe scrolls
+                // tmux history (copy mode) for programs that do not take the mouse themselves.
+                // Without it tmux leaves the mouse to the program, and a swipe does nothing.
+                "M=1; grep -qsw mouse \"\$HOME/.tmux.conf\" \"\${XDG_CONFIG_HOME:-\$HOME/.config}/tmux/tmux.conf\" && M=; " +
+                    "if [ -n \"\$M\" ]; then exec \"\$T\" -u new -A -s $name \\; set -q mouse on; fi; " +
                     "exec \"\$T\" -u new -A -s $name; fi",
                 "printf \"\\033]777;panoterm;notmux\\007\"",
                 "echo \"[PanoTerm] ${shMsg(R.string.sh_no_tmux)}\"",

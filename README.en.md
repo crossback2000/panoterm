@@ -105,6 +105,7 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 - The phone keyboard composes text exactly as in a normal text field, and only committed text is sent to the server. Samsung Keyboard, Gboard, Cheonjiin and Japanese input follow the same rules.
 - Bluetooth hardware keyboard shortcuts, CapsLock→Ctrl and volume key→Ctrl. The hardware Esc key always goes to the terminal and never leaves the session.
 - Mouse and touchpad wheel scroll the scrollback (3 lines a notch). Programs with mouse mode on, such as tmux `mouse on` or vim, receive the wheel events directly; full-screen programs without scrollback, such as `less`, `man` or `git log`, receive ↑/↓ keys.
+- Inside tmux, swiping up scrolls tmux's history (copy mode). Typing then leaves copy mode on its own and the input goes through. Programs that handle the mouse themselves (such as Claude Code's full-screen mode) scroll on their own.
 
 ### 3.5 Theme
 
