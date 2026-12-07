@@ -396,36 +396,28 @@ class TerminalViewRenderTest {
         assertEquals(listOf(true, false), rec.copyMode)
     }
 
-    /** A swipe in tmux copy mode sends one wheel event per 5 lines (tmux moves 5 an event); elsewhere one a line. */
-    @Test fun swipeInTmuxCopyModeKeepsUpWithTheFinger() {
+    /** A swipe in tmux copy mode sends Alt+wheel (bound to one line); elsewhere a plain wheel event a line. */
+    @Test fun swipeInTmuxCopyModeScrollsLineByLine() {
         val rec = Recorder()
         val v = newView(1000, 600, rec = rec)
         v.write("\u001b[?1049h\u001b[?1000h\u001b[?1006h\u001b[H\u001b[2Jlive".toByteArray()); idle()
-        fun events(s: String) = Regex("\u001b\\[<(64|65);").findAll(s).map { if (it.groupValues[1] == "64") -1 else 1 }.toList()
-        // Not in copy mode (Claude Code full screen, or the swipe that starts copy mode): one event a line.
+        fun codes() = Regex("\u001b\\[<(\\d+);").findAll(rec.sent.toString()).map { it.groupValues[1].toInt() }.toList()
+        // Not in copy mode (Claude Code full screen, or the swipe that starts copy mode): plain wheel.
         rec.sent.setLength(0)
         v.scrollBy(-3)
-        assertEquals(listOf(-1, -1, -1), events(rec.sent.toString()))
-        // tmux copy mode on screen: 12 lines up → 2 events (10 lines), 2 lines left over.
+        assertEquals(listOf(64, 64, 64), codes())
+        // tmux copy mode on screen: Alt+wheel (64 + 8), one a line, both ways.
         v.write("\u001b[1;30H\u001b[30;43m[12/345]\u001b[0m".toByteArray()); idle()
         rec.sent.setLength(0)
-        repeat(12) { v.scrollBy(-1) }
-        assertEquals(listOf(-1, -1), events(rec.sent.toString()))
-        // 3 more lines: with the 2 left over, one more event.
+        v.scrollBy(-2); v.scrollBy(1)
+        assertEquals(listOf(72, 72, 73), codes())
+        // A fast fling step is not cut short at 10 lines.
         rec.sent.setLength(0)
-        v.scrollBy(-3)
-        assertEquals(listOf(-1), events(rec.sent.toString()))
-        // Turning around drops the leftover: 2 lines up stay pending, then 4 lines down send
-        // nothing and the 5th sends one (keeping the -2 would need 7).
-        rec.sent.setLength(0)
-        v.scrollBy(-2)
-        v.scrollBy(4)
-        assertEquals(emptyList<Int>(), events(rec.sent.toString()))
-        v.scrollBy(1)
-        assertEquals(listOf(1), events(rec.sent.toString()))
-        // A hardware wheel keeps one event a notch, copy mode or not.
+        v.scrollBy(-25)
+        assertEquals(List(25) { 72 }, codes())
+        // A hardware wheel keeps plain events, one a notch, copy mode or not.
         rec.sent.setLength(0)
         v.scrollBy(-1, touch = false)
-        assertEquals(listOf(-1), events(rec.sent.toString()))
+        assertEquals(listOf(64), codes())
     }
 }

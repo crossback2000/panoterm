@@ -510,8 +510,14 @@ class TermSession(
                 // Mouse on, unless the user's tmux config says otherwise: then a swipe scrolls
                 // tmux history (copy mode) for programs that do not take the mouse themselves.
                 // Without it tmux leaves the mouse to the program, and a swipe does nothing.
-                "M=1; grep -qsw mouse \"\$HOME/.tmux.conf\" \"\${XDG_CONFIG_HOME:-\$HOME/.config}/tmux/tmux.conf\" && M=; " +
-                    "if [ -n \"\$M\" ]; then exec \"\$T\" -u new -A -s $name \\; set -q mouse on; fi; " +
+                // A plain wheel event moves copy mode 5 lines; the app's swipe sends Alt+wheel
+                // there, bound here to one line (tmux has no Alt+wheel binding of its own).
+                // A config that mentions the mouse or the wheel is left alone.
+                "M=1; grep -qsiwE \"mouse|M-WheelUpPane|M-WheelDownPane\" \"\$HOME/.tmux.conf\" \"\${XDG_CONFIG_HOME:-\$HOME/.config}/tmux/tmux.conf\" && M=; " +
+                    "if [ -n \"\$M\" ]; then exec \"\$T\" -u new -A -s $name \\; set -q mouse on" +
+                    listOf("copy-mode", "copy-mode-vi").joinToString("") { t ->
+                        " \\; bind -T $t M-WheelUpPane send -X scroll-up \\; bind -T $t M-WheelDownPane send -X scroll-down"
+                    } + "; fi; " +
                     "exec \"\$T\" -u new -A -s $name; fi",
                 "printf \"\\033]777;panoterm;notmux\\007\"",
                 "echo \"[PanoTerm] ${shMsg(R.string.sh_no_tmux)}\"",
