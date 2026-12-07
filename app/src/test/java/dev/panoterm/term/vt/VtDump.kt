@@ -20,6 +20,8 @@ internal object VtDump {
     /** Runs [case] (a fixture JSON) and returns the dumps at each check plus the final one. */
     fun run(case: JSONObject, readFile: (String) -> ByteArray): List<JSONObject> {
         val term = Terminal(case.getInt("cols"), case.getInt("rows"), case.optInt("scrollback", 1000))
+        // xterm.js colors: theme values and color query replies are compared with xterm.js.
+        term.theme.use(Theme.XTERM)
         val run = Run(term)
         val out = ArrayList<JSONObject>()
         val steps = case.getJSONArray("steps")

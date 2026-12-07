@@ -73,7 +73,8 @@ data class Palette(
     companion object {
         val Dark = Palette(
             dark = true,
-            screen = Color.Black,
+            // The terminal's own dark background (vt Theme.DARK): bars and screen read as one.
+            screen = Color(0xFF0B0F15),
             bg = Color(0xFF0B0F15),
             panel = Color(0xFF141A23),
             bar = Color(0xFF10151D),

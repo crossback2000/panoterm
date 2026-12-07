@@ -13,6 +13,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -260,7 +264,17 @@ private fun CursorPad(k: BarKey, onKey: (BarKey) -> Unit) {
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(k.label, color = pano.accent, fontSize = 14.sp, maxLines = 1)
+        // Left/right chevrons: drag sideways (or up/down) to move the cursor.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = k.label,
+                tint = pano.accent, modifier = Modifier.size(20.dp),
+            )
+            androidx.compose.material3.Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+                tint = pano.accent, modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

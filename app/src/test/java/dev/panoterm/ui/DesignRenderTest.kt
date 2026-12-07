@@ -102,8 +102,9 @@ class DesignRenderTest {
             ), tmuxShown = false,
             onBack = {}, onTitle = {}, onAction = {}, onMore = {},
         )
-        Box(Modifier.weight(1f).fillMaxWidth().background(if (pano.dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White)) {
-            Text("~/panoterm $ claude", color = pano.body, fontSize = 14.sp)
+        // The terminal area as TerminalView draws it: the theme's screen color, 4dp side padding.
+        Box(Modifier.weight(1f).fillMaxWidth().background(pano.screen)) {
+            Text("~/panoterm $ claude", color = pano.body, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
             Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                 SuggestionBar(listOf(dev.panoterm.term.Suggestion("/compact", "/compact", "summarize"), dev.panoterm.term.Suggestion("/clear", "/clear"))) {}
                 ApprovalBar(ApprovalPrompt("Do you want to make this edit to TerminalScreen.kt?", listOf("1" to "Yes", "2" to "Yes, allow all edits", "3" to "No")), {}, {}, {})
