@@ -181,6 +181,12 @@ class DesignRenderTest {
             render("keybar-edit", light, h = 6400) {
                 KeyBarEditorContent(listOf("tab", "esc", "left", "right", "palette", "slash", "bs"), onSave = {}, onBack = {})
             }
+            render("topbar-edit", light, h = 4000) {
+                TopBarEditorContent(listOf("files", "attach", "image"), onSave = {}, onBack = {})
+            }
+            render("snippets-edit", light, h = 3200) {
+                SnippetsEditorContent(dev.panoterm.data.Snippets.DEFAULTS, onSet = {}, onBack = {})
+            }
         }
     }
 

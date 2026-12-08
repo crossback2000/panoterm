@@ -70,6 +70,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import dev.panoterm.term.TermSession
 import dev.panoterm.App
 import dev.panoterm.data.Snippet
 
@@ -93,33 +105,17 @@ fun KeyBarEditorContent(saved: List<String>, onSave: (List<String>) -> Unit, onB
     val enabled = saved.ifEmpty { DEFAULT_KEY_IDS }.distinct().filter { it in byId }
     var confirmDefaults by remember { mutableStateOf(false) }
 
-    // Local order while dragging; written back once the drag ends.
+    // The order as it is while a row is dragged, for the preview.
     var order by remember(enabled) { mutableStateOf(enabled) }
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val rowPx = with(LocalDensity.current) { RowHeight.toPx() }
-    val view = LocalView.current
-
-    fun move(id: String, by: Int) {
-        val i = order.indexOf(id); val j = i + by
-        if (i < 0 || j !in order.indices) return
-        order = order.toMutableList().apply { add(j, removeAt(i)) }
-    }
+    var dragging by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.keybar_edit_title)) },
-                navigationIcon = { BackButton(onBack) },
-                actions = { TextButton(onClick = { confirmDefaults = true }) { Text(stringResource(R.string.defaults)) } },
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
+        topBar = { EditorTopBar(stringResource(R.string.keybar_edit_title), stringResource(R.string.defaults), { confirmDefaults = true }, onBack) },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState(), enabled = dragId == null)
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState(), enabled = !dragging)
                 .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
             // ---------------------------------------------------------------- preview
@@ -131,73 +127,22 @@ fun KeyBarEditorContent(saved: List<String>, onSave: (List<String>) -> Unit, onB
 
             // ---------------------------------------------------------------- shown keys
             Group(stringResource(R.string.keybar_shown), Icons.Rounded.Keyboard, footer = stringResource(R.string.keybar_edit_desc)) {
-                order.forEach { id ->
-                    key(id) {
-                        val dragging = dragId == id
-                        val k = byId.getValue(id) // order holds known ids only
-                        val up = stringResource(R.string.move_up)
-                        val down = stringResource(R.string.move_down)
-                        Row(
-                            Modifier.fillMaxWidth().height(RowHeight)
-                                .zIndex(if (dragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = if (dragging) dragOffset else 0f
-                                    shadowElevation = if (dragging) 12f else 0f
-                                    shape = RoundedCornerShape(12.dp)
-                                    clip = dragging
-                                }
-                                .background(if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
-                                // Screen readers get move up/down instead of the drag.
-                                .semantics {
-                                    customActions = listOf(
-                                        CustomAccessibilityAction(up) { move(id, -1); onSave(order); true },
-                                        CustomAccessibilityAction(down) { move(id, 1); onSave(order); true },
-                                    )
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = true, enabled = order.size > 1,
-                                onCheckedChange = { onSave(order - id) },
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                            KeyGlyph(k)
-                            Spacer(Modifier.width(12.dp))
-                            KeyHelp(KEY_HELP_RES[id]?.let { stringResource(it) }, Modifier.weight(1f))
-                            Icon(
-                                Icons.Rounded.DragHandle, contentDescription = null,
-                                tint = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(48.dp).padding(12.dp).pointerInput(id, enabled) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            dragId = id; dragOffset = 0f
-                                            view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
-                                        },
-                                        onDrag = { ch, d ->
-                                            ch.consume()
-                                            dragOffset += d.y
-                                            // Past half a row: swap with the neighbour and keep the finger's place.
-                                            val i = order.indexOf(id)
-                                            if (dragOffset > rowPx / 2 && i < order.lastIndex) {
-                                                move(id, 1); dragOffset -= rowPx
-                                                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
-                                            } else if (dragOffset < -rowPx / 2 && i > 0) {
-                                                move(id, -1); dragOffset += rowPx
-                                                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
-                                            }
-                                        },
-                                        onDragEnd = { dragId = null; dragOffset = 0f; onSave(order) },
-                                        onDragCancel = { dragId = null; dragOffset = 0f; onSave(order) },
-                                    )
-                                },
-                            )
-                        }
-                    }
+                ReorderList(
+                    items = enabled, keyOf = { it }, onCommit = onSave, onOrder = { order = it }, onDragging = { dragging = it },
+                ) { id ->
+                    Checkbox(
+                        checked = true, enabled = enabled.size > 1,
+                        onCheckedChange = { onSave(enabled - id) },
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    KeyGlyph(byId.getValue(id)) // enabled holds known ids only
+                    Spacer(Modifier.width(12.dp))
+                    KeyHelp(KEY_HELP_RES[id]?.let { stringResource(it) }, Modifier.weight(1f))
                 }
             }
 
             // ---------------------------------------------------------------- hidden keys, by group
-            val hidden = byId.keys.filter { it !in order }
+            val hidden = byId.keys.filter { it !in enabled }
             if (hidden.isNotEmpty()) {
                 Text(
                     stringResource(R.string.keybar_hidden), style = MaterialTheme.typography.titleSmall,
@@ -209,14 +154,8 @@ fun KeyBarEditorContent(saved: List<String>, onSave: (List<String>) -> Unit, onB
                     if (keys.isNotEmpty()) {
                         Group(stringResource(title), null) {
                             keys.forEach { id ->
-                                val k = byId.getValue(id)
-                                Row(
-                                    Modifier.fillMaxWidth().height(RowHeight)
-                                        .toggleable(value = false, role = Role.Checkbox) { onSave(order + id) },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(checked = false, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
-                                    KeyGlyph(k)
+                                AddRow(onAdd = { onSave(enabled + id) }) {
+                                    KeyGlyph(byId.getValue(id))
                                     Spacer(Modifier.width(12.dp))
                                     KeyHelp(KEY_HELP_RES[id]?.let { stringResource(it) }, Modifier.weight(1f).padding(end = 16.dp))
                                 }
@@ -229,32 +168,125 @@ fun KeyBarEditorContent(saved: List<String>, onSave: (List<String>) -> Unit, onB
     }
 
     if (confirmDefaults) {
-        AlertDialog(
-            onDismissRequest = { confirmDefaults = false },
-            title = { Text(stringResource(R.string.keybar_defaults_title)) },
-            text = { Text(stringResource(R.string.keybar_defaults_text)) },
-            confirmButton = { TextButton(onClick = { confirmDefaults = false; onSave(emptyList()) }) { Text(stringResource(R.string.keybar_defaults_ok)) } },
-            dismissButton = { TextButton(onClick = { confirmDefaults = false }) { Text(stringResource(R.string.cancel)) } },
+        DefaultsDialog(
+            stringResource(R.string.keybar_defaults_title), stringResource(R.string.keybar_defaults_text),
+            onConfirm = { onSave(emptyList()) }, onDismiss = { confirmDefaults = false },
         )
     }
 }
 
-/** The key as it looks on the key row: a small cap with its label or icon. */
+/**
+ * Rows reordered by dragging their ≡ handle; screen readers get "move up / down" actions instead.
+ * [onOrder] follows every swap while dragging (for a live preview); [onCommit] gets the new order
+ * once, when the finger lifts. [row] fills the row before the handle.
+ */
 @Composable
-private fun KeyGlyph(k: BarKey) {
+internal fun <T> ReorderList(
+    items: List<T>,
+    keyOf: (T) -> Any,
+    onCommit: (List<T>) -> Unit,
+    onOrder: (List<T>) -> Unit = {},
+    onDragging: (Boolean) -> Unit = {},
+    rowHeight: Dp = RowHeight,
+    row: @Composable RowScope.(T) -> Unit,
+) {
+    var order by remember(items) { mutableStateOf(items) }
+    var dragKey by remember { mutableStateOf<Any?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var moved by remember { mutableStateOf(false) }
+    // The gesture handlers outlive recompositions: they read the newest callbacks through these.
+    val commit by rememberUpdatedState(onCommit)
+    val follow by rememberUpdatedState(onOrder)
+    val dragging by rememberUpdatedState(onDragging)
+    val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
+    val view = LocalView.current
+    val up = stringResource(R.string.move_up)
+    val down = stringResource(R.string.move_down)
+
+    fun move(k: Any, by: Int): Boolean {
+        val i = order.indexOfFirst { keyOf(it) == k }; val j = i + by
+        if (i < 0 || j !in order.indices) return false
+        order = order.toMutableList().apply { add(j, removeAt(i)) }
+        follow(order)
+        return true
+    }
+    fun tick() = view.performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK,
+    )
+    fun end() {
+        dragKey = null; dragOffset = 0f; dragging(false)
+        if (moved) { moved = false; commit(order) }
+    }
+
+    order.forEach { item ->
+        val k = keyOf(item)
+        key(k) {
+            val isDragged = dragKey == k
+            Row(
+                Modifier.fillMaxWidth().height(rowHeight)
+                    .zIndex(if (isDragged) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (isDragged) dragOffset else 0f
+                        shadowElevation = if (isDragged) 12f else 0f
+                        shape = RoundedCornerShape(12.dp)
+                        clip = isDragged
+                    }
+                    .background(if (isDragged) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    .semantics(mergeDescendants = true) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(up) { if (move(k, -1)) commit(order); true },
+                            CustomAccessibilityAction(down) { if (move(k, 1)) commit(order); true },
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                row(item)
+                Icon(
+                    Icons.Rounded.DragHandle, contentDescription = null,
+                    tint = if (isDragged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(48.dp).padding(12.dp).pointerInput(k) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragKey = k; dragOffset = 0f; moved = false; dragging(true)
+                                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
+                            },
+                            onDrag = { ch, d ->
+                                ch.consume()
+                                dragOffset += d.y
+                                // Past half a row: swap with the neighbour and keep the finger's place.
+                                if (dragOffset > rowPx / 2 && move(k, 1)) { dragOffset -= rowPx; moved = true; tick() }
+                                else if (dragOffset < -rowPx / 2 && move(k, -1)) { dragOffset += rowPx; moved = true; tick() }
+                            },
+                            onDragEnd = { end() },
+                            onDragCancel = { end() },
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** A small cap like the keys of the key row, holding a label or an icon. */
+@Composable
+private fun Glyph(content: @Composable () -> Unit) {
     Box(
         Modifier.widthIn(min = 52.dp).height(34.dp).clip(RoundedCornerShape(8.dp)).background(pano.key)
             .border(1.dp, pano.grid, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
-    ) {
-        when (k) {
-            is BarKey.Palette -> Icon(Icons.Rounded.Bolt, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
-            is BarKey.Pad -> Row {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
-            }
-            else -> Text(k.label, color = pano.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    ) { content() }
+}
+
+/** The key as it looks on the key row. */
+@Composable
+private fun KeyGlyph(k: BarKey) = Glyph {
+    when (k) {
+        is BarKey.Palette -> Icon(Icons.Rounded.Bolt, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
+        is BarKey.Pad -> Row {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pano.accent, modifier = Modifier.size(18.dp))
         }
+        else -> Text(k.label, color = pano.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -266,68 +298,232 @@ private fun KeyHelp(help: String?, modifier: Modifier = Modifier) {
     )
 }
 
-/** Add / remove / reorder command palette entries. */
+/** A row that is not shown yet: tap anywhere to add it. Same look in every editor. */
+@Composable
+private fun AddRow(onAdd: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(RowHeight).toggleable(value = false, role = Role.Checkbox) { onAdd() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = false, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
+        content()
+    }
+}
+
+/** Shared top bar of the editors: back, title and one text action on the right. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SnippetsEditorScreen(app: App, onBack: () -> Unit) {
-    val items by app.snippets.items.collectAsState()
-    var editing by remember { mutableStateOf(false) }
+private fun EditorTopBar(title: String, action: String, onAction: () -> Unit, onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = { BackButton(onBack) },
+        actions = { TextButton(onClick = onAction) { Text(action) } },
+        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+    )
+}
+
+/** "Back to the defaults?" — asked before an editor throws the user's choice away. */
+@Composable
+private fun DefaultsDialog(title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(stringResource(R.string.keybar_defaults_ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// ==================================================================================== top bar icons
+
+/** Choose and order the terminal's top bar icons. Whatever isn't shown stays in the ⋮ menu. */
+@Composable
+fun TopBarEditorScreen(app: App, onBack: () -> Unit) {
+    val v by app.settings.values.collectAsState()
+    TopBarEditorContent(v.topBar, onSave = { list -> app.settings.update { it.copy(topBar = list) } }, onBack = onBack)
+}
+
+/** Top bar editor: a live preview, the shown icons (drag to reorder, uncheck to move to ⋮) and the rest. */
+@Composable
+fun TopBarEditorContent(saved: List<String>, onSave: (List<String>) -> Unit, onBack: () -> Unit) {
+    val all = ALL_TOP_ACTIONS
+    val byId = all.associateBy { it.id }
+    val enabled = topActionsFor(saved).map { it.id }
+    var order by remember(enabled) { mutableStateOf(enabled) }
+    var dragging by remember { mutableStateOf(false) }
+    var confirmDefaults by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.snippets_title)) },
-                navigationIcon = { BackButton(onBack) },
-                actions = { TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add)) } },
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { EditorTopBar(stringResource(R.string.topbar_edit), stringResource(R.string.defaults), { confirmDefaults = true }, onBack) },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(12.dp)) {
-            item {
-                Text(
-                    stringResource(R.string.snippets_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState(), enabled = !dragging)
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        ) {
+            Group(stringResource(R.string.keybar_preview), Icons.Rounded.Visibility) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))) {
+                    TerminalTopBar(
+                        title = "my-server", subtitle = "user@my-server", state = TermSession.State.CONNECTED,
+                        hangulOn = false, switchable = false, pinned = order.mapNotNull { byId[it] }, tmuxShown = false,
+                        onBack = {}, onTitle = {}, onAction = {}, onMore = {},
+                    )
+                }
             }
-            itemsIndexed(items) { i, s ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.label)
-                        Text(s.text + if (s.submit) "  ⏎" else "", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+
+            Group(stringResource(R.string.topbar_shown), Icons.Rounded.PushPin, footer = stringResource(R.string.topbar_edit_desc)) {
+                ReorderList(enabled, keyOf = { it }, onCommit = onSave, onOrder = { order = it }, onDragging = { dragging = it }) { id ->
+                    // Saving an empty list would mean "defaults": keep at least one icon.
+                    Checkbox(
+                        checked = true, enabled = enabled.size > 1,
+                        onCheckedChange = { onSave(enabled - id) },
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    TopGlyph(byId.getValue(id))
+                    Spacer(Modifier.width(12.dp))
+                    KeyHelp(byId.getValue(id).label, Modifier.weight(1f))
+                }
+            }
+
+            val hidden = all.filter { it.id !in enabled }
+            if (hidden.isNotEmpty()) {
+                Group(stringResource(R.string.topbar_menu_only), Icons.Rounded.MoreVert) {
+                    hidden.forEach { a ->
+                        AddRow(onAdd = { onSave(enabled + a.id) }) {
+                            TopGlyph(a)
+                            Spacer(Modifier.width(12.dp))
+                            KeyHelp(a.label, Modifier.weight(1f).padding(end = 16.dp))
+                        }
                     }
-                    TextButton(enabled = i > 0, onClick = { app.snippets.move(i, -1) }) { Text("▲") }
-                    TextButton(enabled = i < items.size - 1, onClick = { app.snippets.move(i, 1) }) { Text("▼") }
-                    TextButton(onClick = { app.snippets.remove(i) }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
     }
 
-    if (editing) {
-        var label by remember { mutableStateOf("") }
-        var text by remember { mutableStateOf("") }
-        var submit by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text(stringResource(R.string.snippet_add_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(label, { label = it }, label = { Text(stringResource(R.string.snippet_name)) }, singleLine = true)
-                    OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.snippet_text)) })
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.snippet_submit), Modifier.weight(1f))
-                        Switch(checked = submit, onCheckedChange = { submit = it })
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = text.isNotBlank(), onClick = {
-                    app.snippets.add(Snippet(label.ifBlank { text.lines().first().take(30) }, text, submit))
-                    editing = false
-                }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.cancel)) } },
+    if (confirmDefaults) {
+        DefaultsDialog(
+            stringResource(R.string.topbar_defaults_title), stringResource(R.string.topbar_defaults_text),
+            onConfirm = { onSave(emptyList()) }, onDismiss = { confirmDefaults = false },
         )
     }
+}
+
+@Composable
+private fun TopGlyph(a: TopAction) = Glyph {
+    Icon(a.icon, contentDescription = null, tint = pano.fg, modifier = Modifier.size(20.dp))
+}
+
+// ==================================================================================== commands
+
+/** Add, edit, remove and reorder the command palette's entries. */
+@Composable
+fun SnippetsEditorScreen(app: App, onBack: () -> Unit) {
+    val items by app.snippets.items.collectAsState()
+    SnippetsEditorContent(items, onSet = app.snippets::set, onBack = onBack)
+}
+
+/** Command editor: one card of commands (tap to edit, drag the handle to reorder) and "+ Add". */
+@Composable
+fun SnippetsEditorContent(items: List<Snippet>, onSet: (List<Snippet>) -> Unit, onBack: () -> Unit) {
+    // The command being edited: its index, -1 for a new one.
+    var editing by remember { mutableStateOf<Int?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { EditorTopBar(stringResource(R.string.snippets_title), stringResource(R.string.add), { editing = -1 }, onBack) },
+    ) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState(), enabled = !dragging)
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        ) {
+            Group(stringResource(R.string.snippets_list), Icons.Rounded.Bolt, footer = stringResource(R.string.snippets_desc)) {
+                if (items.isEmpty()) {
+                    Text(
+                        stringResource(R.string.snippets_empty), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp),
+                    )
+                }
+                // Keyed by position: two commands may be equal.
+                ReorderList(
+                    items.indices.toList(), keyOf = { it },
+                    onCommit = { idx -> onSet(idx.map { items[it] }) }, onDragging = { dragging = it },
+                ) { i ->
+                    val s = items[i]
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clickable { editing = i }.padding(start = 16.dp, end = 8.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(s.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                s.text.lineSequence().first(),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (s.submit) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardReturn, contentDescription = stringResource(R.string.snippet_submit),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { i ->
+        SnippetDialog(
+            initial = items.getOrNull(i),
+            onDismiss = { editing = null },
+            onSave = { s -> onSet(if (i in items.indices) items.toMutableList().also { it[i] = s } else items + s); editing = null },
+            onDelete = if (i in items.indices) ({ onSet(items.filterIndexed { j, _ -> j != i }); editing = null }) else null,
+        )
+    }
+}
+
+/** Add ([initial] null) or edit one command. Editing also offers deleting it. */
+@Composable
+private fun SnippetDialog(initial: Snippet?, onDismiss: () -> Unit, onSave: (Snippet) -> Unit, onDelete: (() -> Unit)?) {
+    var label by remember { mutableStateOf(initial?.label ?: "") }
+    var text by remember { mutableStateOf(initial?.text ?: "") }
+    var submit by remember { mutableStateOf(initial?.submit ?: true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (initial == null) R.string.snippet_add_title else R.string.snippet_edit_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(label, { label = it }, label = { Text(stringResource(R.string.snippet_name)) }, singleLine = true)
+                OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.snippet_text)) })
+                Row(
+                    Modifier.fillMaxWidth().toggleable(value = submit, role = Role.Switch) { submit = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.snippet_submit), Modifier.weight(1f))
+                    Switch(checked = submit, onCheckedChange = null)
+                }
+                if (onDelete != null) {
+                    TextButton(
+                        onClick = onDelete,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.snippet_delete))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = {
+                onSave(Snippet(label.ifBlank { text.lines().first().take(30) }, text, submit))
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
