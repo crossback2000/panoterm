@@ -130,7 +130,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM unit tests (android.jar only has stubs): reads the VT test fixtures.
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20260814")
     // Renders TerminalView with Android's real graphics stack on the JVM (TerminalViewRenderTest).
     testImplementation("org.robolectric:robolectric:4.18.1")
 }
