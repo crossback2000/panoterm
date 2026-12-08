@@ -20,3 +20,7 @@ dist/
 
 # tools/vt-reference (npm install there to regenerate VT fixtures / tables)
 tools/vt-reference/node_modules/
+
+# Python
+__pycache__/
+*.pyc
