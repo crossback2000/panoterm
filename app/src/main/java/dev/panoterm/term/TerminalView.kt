@@ -139,7 +139,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         isSoundEffectsEnabled = false // performClick on a tap must not click
         isHapticFeedbackEnabled = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(0xFF000000.toInt() or term.theme.background)
         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         term.listener = object : Terminal.Listener {
             override fun onData(data: String) { cb?.onTermData(data.toByteArray(Charsets.UTF_8)) }

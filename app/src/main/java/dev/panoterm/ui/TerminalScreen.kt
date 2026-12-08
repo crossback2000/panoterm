@@ -693,8 +693,8 @@ fun TerminalTopBar(
                 if (switchable) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = pano.dim, modifier = Modifier.size(20.dp))
                 if (hangulOn) {
                     Text(
-                        stringResource(R.string.hangul_indicator), color = pano.link, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(pano.link.copy(alpha = 0.15f))
+                        stringResource(R.string.hangul_indicator), color = pano.onPrimarySoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(pano.primarySoft)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }

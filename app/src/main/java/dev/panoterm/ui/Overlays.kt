@@ -70,6 +70,11 @@ fun d2Coding(): FontFamily {
 @Composable
 fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () -> Unit, onNext: () -> Unit) {
     val choice = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = pano.primarySoft, contentColor = pano.onPrimarySoft)
+    // The first choice (Claude's "Yes") is the filled primary; a refusal ("No, …") is neutral, so
+    // the two never look alike at a glance.
+    val first = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = pano.primary, contentColor = pano.onPrimary)
+    // Light: the bar itself is white like the keys, so a refusal takes the panel grey to keep its shape.
+    val refuse = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = if (pano.dark) pano.key else pano.panel, contentColor = pano.fg)
     val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
     Column(Modifier.fillMaxWidth().background(pano.attention)) {
         Box(Modifier.fillMaxWidth().height(2.dp).background(Brand.Waiting))
@@ -83,8 +88,14 @@ fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () ->
                 )
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                prompt.options.forEach { (n, label) ->
-                    Button(onClick = { onChoose(n) }, colors = choice, contentPadding = pad, modifier = Modifier.height(40.dp)) {
+                prompt.options.forEachIndexed { i, (n, label) ->
+                    val colors = when {
+                        prompt.multi -> choice
+                        isRefusal(label) -> refuse
+                        i == 0 -> first
+                        else -> choice
+                    }
+                    Button(onClick = { onChoose(n) }, colors = colors, contentPadding = pad, modifier = Modifier.height(40.dp)) {
                         Text("$n. ${label.take(28)}", maxLines = 1)
                     }
                 }
@@ -188,3 +199,9 @@ fun CommandPalette(items: List<dev.panoterm.data.Snippet>, onDismiss: () -> Unit
 
 @Composable
 fun Spacer8() = Spacer(Modifier.height(8.dp))
+
+/** "No", "No, and tell Claude…", "아니요": a choice that declines. */
+internal fun isRefusal(label: String): Boolean {
+    val t = label.trim().lowercase()
+    return t == "no" || t.startsWith("no,") || t.startsWith("no ") || t.startsWith("아니") || t.startsWith("거절")
+}

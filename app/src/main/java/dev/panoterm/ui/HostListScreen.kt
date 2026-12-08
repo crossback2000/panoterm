@@ -358,13 +358,14 @@ private fun SessionRow(s: SessionItem, onClick: () -> Unit) {
 private fun HostRow(h: Host, onConnect: () -> Unit, onEdit: () -> Unit) {
     CardSurface(onClick = onConnect) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val hue = hostHue(h.id)
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(hue.copy(alpha = if (pano.dark) 0.18f else 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     h.title.trim().take(1).uppercase().ifEmpty { "?" },
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = if (pano.dark) hue else androidx.compose.ui.graphics.lerp(hue, Color.Black, 0.5f),
                     fontSize = 19.sp, fontWeight = FontWeight.Bold,
                 )
             }
@@ -408,3 +409,10 @@ private fun PeerRow(p: TailscaleManager.Peer, onAdd: () -> Unit) {
         Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add), tint = MaterialTheme.colorScheme.primary)
     }
 }
+
+/** Tile colors for hosts: one per host, kept across launches (from its id), so a long list scans by color. */
+private val HostHues = listOf(
+    Brand.Teal, Color(0xFF60A5FA), Color(0xFFA78BFA), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFF34D399),
+)
+
+internal fun hostHue(id: String): Color = HostHues[Math.floorMod(id.hashCode(), HostHues.size)]

@@ -140,14 +140,14 @@ class TerminalViewRenderTest {
             "한글표 😀 漢字\r\n\u001b[4munder\u001b[0m \u001b[4:3mcurly\u001b[0m \u001b[9mstrike\u001b[0m \u001b[2mdim\u001b[0m"
         v.write(s.toByteArray())
         val b = render(v, "colors")
-        // Red text in cell 0: some strongly red pixels.
-        assertTrue(pixelsIn(b, cellBox(v, 0, 0)) { Color.red(it) > 150 && Color.green(it) < 80 } > 3)
-        // Green background over cells 1..3 (SGR 42 = #4e9a06).
-        assertTrue(pixelsIn(b, cellBox(v, 1, 0)) { it == Color.rgb(0x4e, 0x9a, 0x06) } > 10)
+        // Red text in cell 0 (dark theme red #ff7b72): pixels clearly redder than green.
+        assertTrue(pixelsIn(b, cellBox(v, 0, 0)) { Color.red(it) > 150 && Color.red(it) - Color.green(it) > 70 } > 3)
+        // Green background over cells 1..3 (SGR 42 = the dark theme's green, #3fb950).
+        assertTrue(pixelsIn(b, cellBox(v, 1, 0)) { it == Color.rgb(0x3f, 0xb9, 0x50) } > 10)
         // Truecolor text.
         assertTrue(pixelsIn(b, cellBox(v, 4, 0)) { Color.blue(it) > 180 && Color.red(it) < 80 } > 3)
-        // Inverse: white background cell.
-        assertTrue(pixelsIn(b, cellBox(v, 6, 0)) { it == Color.WHITE } > 10)
+        // Inverse: the default foreground (#e6eaf0) becomes the cell background.
+        assertTrue(pixelsIn(b, cellBox(v, 6, 0)) { it == Color.rgb(0xe6, 0xea, 0xf0) } > 10)
         // Hangul is drawn across two cells: ink in both halves of '한'.
         val ink = { c: Int -> Color.red(c) > 100 }
         assertTrue(pixelsIn(b, cellBox(v, 0, 1), ink) > 3 && pixelsIn(b, cellBox(v, 1, 1), ink) > 3)
@@ -161,12 +161,12 @@ class TerminalViewRenderTest {
         v.setTermFocused(true)
         v.write("hello world\r\nsecond line\r\n$ ".toByteArray())
         var b = render(v, "cursor")
-        // Block cursor (white) at row 2, col 2.
-        assertTrue(pixelsIn(b, cellBox(v, 2, 2)) { it == Color.WHITE } > 20)
+        // Block cursor (the brand teal, #2dd4bf) at row 2, col 2.
+        assertTrue(pixelsIn(b, cellBox(v, 2, 2)) { it == Color.rgb(0x2d, 0xd4, 0xbf) } > 20)
         v.selectAllText()
         b = render(v, "selection")
-        // Selected blank cells are #4D4D4D.
-        assertTrue(pixelsIn(b, cellBox(v, 20, 0)) { it == Color.rgb(0x4d, 0x4d, 0x4d) } > 20)
+        // Selected blank cells are the dark theme's selection, #264f78.
+        assertTrue(pixelsIn(b, cellBox(v, 20, 0)) { it == Color.rgb(0x26, 0x4f, 0x78) } > 20)
         v.clearSelectionText()
         var hit: SearchHit? = null
         v.searchFind("world") { hit = it }
@@ -183,7 +183,7 @@ class TerminalViewRenderTest {
         v.write("| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n".toByteArray())
         idle()
         assertTrue(rec.ready)
-        assertTrue(rec.sent.toString(), rec.sent.startsWith("\u001b[1;1R\u001b]11;rgb:0000/0000/0000\u001b\\"))
+        assertTrue(rec.sent.toString(), rec.sent.startsWith("\u001b[1;1R\u001b]11;rgb:0b0b/0f0f/1515\u001b\\"))
         assertEquals(listOf("1" to "Yes", "2" to "No"), rec.prompt?.options)
     }
 
@@ -263,7 +263,7 @@ class TerminalViewRenderTest {
         v.write("\u001b[31mred text at the smallest size\u001b[0m".toByteArray())
         val b = render(v, "smallest-font")
         val row = cellBox(v, 0, 0).apply { right = cellBox(v, 9, 0).right }
-        assertTrue(pixelsIn(b, row) { Color.red(it) > 150 && Color.green(it) < 80 } > 10)
+        assertTrue(pixelsIn(b, row) { Color.red(it) > 150 && Color.red(it) - Color.green(it) > 70 } > 10)
     }
 
     @Test
@@ -371,7 +371,7 @@ class TerminalViewRenderTest {
         // And back to dark.
         v.setLightTheme(false)
         b = render(v, "dark-again")
-        assertEquals(Color.BLACK, b.getPixel(b.width - 3, b.height - 3))
+        assertEquals(Color.rgb(0x0b, 0x0f, 0x15), b.getPixel(b.width - 3, b.height - 3))
     }
 
     /** tmux copy mode (a swipe scrolled tmux history) is told apart by its position indicator. */

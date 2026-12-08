@@ -1473,10 +1473,12 @@ internal class ColorScheme(val foreground: Int, val background: Int, val cursor:
 internal class Theme {
     var scheme = DARK
         private set
-    var foreground = DEFAULT_FOREGROUND
-    var background = DEFAULT_BACKGROUND
-    var cursor = DEFAULT_CURSOR
-    val ansi = DEFAULT_ANSI.copyOf()
+    // Start with the DARK scheme's values: [scheme] says DARK, so setLightTheme(false) is a no-op
+    // and must find the dark colors already in place.
+    var foreground = DARK.foreground
+    var background = DARK.background
+    var cursor = DARK.cursor
+    val ansi = DARK.ansi.copyOf()
 
     /** Switches to [s]: every color, including ones a program changed, goes to its defaults. */
     fun use(s: ColorScheme) {
@@ -1515,8 +1517,24 @@ internal class Theme {
             for (i in 0 until 24) { val g = 8 + i * 10; c[232 + i] = (g shl 16) or (g shl 8) or g }
         }
 
-        /** xterm.js's defaults; the selection is white at 30 % over black. */
-        val DARK = ColorScheme(DEFAULT_FOREGROUND, DEFAULT_BACKGROUND, DEFAULT_CURSOR, DEFAULT_ANSI, 0x4D4D4D)
+        /** xterm.js's own defaults: the differential tests compare the emulation against xterm.js with these. */
+        val XTERM = ColorScheme(DEFAULT_FOREGROUND, DEFAULT_BACKGROUND, DEFAULT_CURSOR, DEFAULT_ANSI, 0x4D4D4D)
+
+        /**
+         * Dark: the app's ink-navy background (the bars around the terminal use the same family),
+         * GitHub Dark's terminal colors for the 16 (the pair of LIGHT, readable on navy), the same
+         * 256-color cube and greys, the brand teal cursor and VS Code Dark+'s selection.
+         */
+        val DARK = ColorScheme(
+            0xE6EAF0, 0x0B0F15, 0x2DD4BF,
+            DEFAULT_ANSI.copyOf().also {
+                intArrayOf(
+                    0x484F58, 0xFF7B72, 0x3FB950, 0xD29922, 0x58A6FF, 0xBC8CFF, 0x39C5CF, 0xB1BAC4,
+                    0x6E7681, 0xFFA198, 0x56D364, 0xE3B341, 0x79C0FF, 0xD2A8FF, 0x56D4DD, 0xFFFFFF,
+                ).copyInto(it)
+            },
+            0x264F78,
+        )
 
         /**
          * Light: GitHub Light's terminal colors for the 16 (readable on white: yellow is dark
