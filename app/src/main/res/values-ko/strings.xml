@@ -245,7 +245,7 @@
     <string name="palette_title">명령</string>
     <string name="search">검색</string>
     <string name="palette_no_enter">  (Enter 안 누름)</string>
-    <string name="palette_empty">없음. 설정 → 명령 편집에서 추가하세요.</string>
+    <string name="palette_empty">없음. 설정 → 명령 모음 편집에서 추가하세요.</string>
     <string name="top_search">출력에서 찾기</string>
     <string name="search_hint">출력에서 찾기</string>
     <string name="search_none">없음</string>
@@ -254,7 +254,7 @@
     </plurals>
     <string name="search_older">이전 결과(위)</string>
     <string name="search_newer">다음 결과(아래)</string>
-    <string name="top_palette">명령 팔레트</string>
+    <string name="top_palette">명령 모음</string>
     <string name="top_image">이미지 보내기</string>
     <string name="top_files">파일 탐색기</string>
     <string name="top_ports">포트 미리보기</string>
