@@ -76,6 +76,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Licenses : Screen
     data object KeyBarEditor : Screen
+    data object TopBarEditor : Screen
     data object Snippets : Screen
     data class EditHost(val id: String?, val prefill: Host? = null) : Screen
     data class Terminal(val sessionId: String) : Screen
@@ -415,7 +416,7 @@ private fun AppRoot(activity: MainActivity) {
 
     BackHandler(enabled = screen != Screen.Hosts) {
         screen = when (val s = screen) {
-            Screen.Licenses, Screen.KeyBarEditor, Screen.Snippets -> Screen.Settings
+            Screen.Licenses, Screen.KeyBarEditor, Screen.TopBarEditor, Screen.Snippets -> Screen.Settings
             else -> Screen.Hosts
         }
     }
@@ -436,11 +437,13 @@ private fun AppRoot(activity: MainActivity) {
             biometricAvailable = activity.biometricAvailable,
             onLicenses = { screen = Screen.Licenses },
             onKeyBar = { screen = Screen.KeyBarEditor },
+            onTopBar = { screen = Screen.TopBarEditor },
             onSnippets = { screen = Screen.Snippets },
             onBack = { screen = Screen.Hosts },
         )
         Screen.Licenses -> LicensesScreen(onBack = { screen = Screen.Settings })
         Screen.KeyBarEditor -> dev.panoterm.ui.KeyBarEditorScreen(app) { screen = Screen.Settings }
+        Screen.TopBarEditor -> dev.panoterm.ui.TopBarEditorScreen(app) { screen = Screen.Settings }
         Screen.Snippets -> dev.panoterm.ui.SnippetsEditorScreen(app) { screen = Screen.Settings }
         is Screen.EditHost -> HostEditScreen(app = app, hostId = s.id, prefill = s.prefill, onDone = { screen = Screen.Hosts })
         is Screen.Terminal -> {

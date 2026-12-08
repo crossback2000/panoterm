@@ -14,9 +14,9 @@
     <string name="settings_export">Export</string>
     <string name="settings_import">Import</string>
     <string name="settings_keyboard">Keyboard (K380 etc.)</string>
-    <string name="settings_edit_keybar">Edit on-screen key row →</string>
-    <string name="settings_edit_topbar">Edit terminal top-bar icons →</string>
-    <string name="settings_edit_snippets">Edit commands (⚡) →</string>
+    <string name="settings_edit_keybar">Edit on-screen key row</string>
+    <string name="settings_edit_topbar">Edit terminal top-bar icons</string>
+    <string name="settings_edit_snippets">Edit command palette</string>
     <string name="settings_caps_ctrl">CapsLock as Ctrl</string>
     <string name="settings_caps_ctrl_sub">CapsLock acts as Ctrl while held</string>
     <string name="settings_vol_ctrl">Volume down = Ctrl</string>
@@ -266,9 +266,8 @@
     <string name="top_tmux">Show/hide tmux key row</string>
     <string name="top_keyboard">Open keyboard</string>
     <string name="top_close">Disconnect and close</string>
-    <string name="topbar_edit_desc">Checked icons appear in the top bar in this order. The rest are in the ⋮ menu. On a narrow screen 4–5 fit well.</string>
+    <string name="topbar_edit_desc">Drag the ≡ handle to reorder; uncheck to move an icon to the ⋮ menu. On a narrow screen 4–5 fit well.</string>
     <string name="topbar_menu_only">Only in the ⋮ menu</string>
-    <string name="done">Done</string>
     <string name="defaults">Defaults</string>
     <string name="key_newline">⇧⏎ Newline</string>
     <string name="keyhelp_esc">Esc · stops Claude Code</string>
@@ -318,8 +317,8 @@
     <string name="keybar_edit_title">Edit on-screen key row</string>
     <string name="keybar_edit_desc">Drag ≡ to reorder; uncheck a key to hide it. ⏎ Enter always stays at the right end.</string>
     <string name="keybar_hidden">Keys you can add</string>
-    <string name="snippets_title">Edit commands</string>
-    <string name="snippets_desc">Open with the terminal\'s ⚡ button or Ctrl+Shift+P. Put slash commands or shell commands you use often here.</string>
+    <string name="snippets_title">Edit command palette</string>
+    <string name="snippets_desc">Drag the ≡ handle to reorder; tap a command to edit or delete it. Open the palette with the terminal\'s ⚡ key or Ctrl+Shift+P.</string>
     <string name="snippet_add_title">Add command</string>
     <string name="snippet_name">Name (empty = same as content)</string>
     <string name="snippet_text">Text to send</string>
@@ -456,4 +455,11 @@
     <string name="host_delete_text">%1$s\'s settings and saved password are removed from this device. The server and your SSH keys are not affected.</string>
     <string name="font_smaller">Smaller text</string>
     <string name="font_larger">Larger text</string>
+    <string name="topbar_shown">On the top bar</string>
+    <string name="topbar_defaults_title">Reset the top bar icons?</string>
+    <string name="topbar_defaults_text">Your icons and their order go back to the defaults.</string>
+    <string name="snippets_list">Commands</string>
+    <string name="snippets_empty">No commands yet. Add one with + Add at the top right.</string>
+    <string name="snippet_edit_title">Edit command</string>
+    <string name="snippet_delete">Delete this command</string>
 </resources>

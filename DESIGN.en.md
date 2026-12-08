@@ -151,7 +151,10 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 
 ### 5.4 On-screen key bar
 
-- Order and contents are editable. The editor shows a live preview of the key row at the top; shown keys are reordered by dragging their handle (screen readers get move up/down actions), and hidden keys are grouped as Claude Code, control, move & edit and symbols. Every key has a one-line description, and resetting to the defaults asks first.
+- Order and contents are editable. The editor shows a live preview of the key row at the top, and hidden keys are grouped as Claude Code, control, move & edit and symbols. Every key has a one-line description.
+- The three list editors (on-screen key row, terminal top-bar icons, command palette) share one layout: a single text action at the right of the top bar (Defaults or + Add), grouped cards, and reordering by dragging the ≡ handle (a tick per step; screen readers get move up/down actions). Where there is a preview it follows the drag, and resetting to the defaults asks first.
+  - Top-bar icons: a live top bar preview, "On the top bar" (uncheck to move to the ⋮ menu) and "Only in the ⋮ menu" (tap to add). Opens from Settings and from the terminal's ⋮ menu.
+  - Command palette: each command's name and text (monospace, ⏎ when Enter is sent too) on one card; tapping one opens a dialog to edit or delete it.
 - Ctrl/Alt are sticky modifiers that apply to the next character.
 - Gestures: drag the cursor pad for repeated arrow keys, two-finger swipe left for Esc, (optionally) volume down as Ctrl.
 
@@ -229,7 +232,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 | Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, tmux script quoting, tmux search and window status without a locale (run against a private real tmux server when available), update single-flight |
 | Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
 | Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including choice detection on captured real Claude Code permission and question screens (with colors) |
-| Screen design | Robolectric (`ThemeRenderTest`, `DesignRenderTest`) | Draws the host list (also empty), the host form, the key row editor and the terminal's top bar, key row and approval bar in dark and light, saves PNGs to `app/build/render/`, and checks background colors and text contrast |
+| Screen design | Robolectric (`ThemeRenderTest`, `DesignRenderTest`) | Draws the host list (also empty), the host form, the key row, top-bar icon and command palette editors, and the terminal's top bar, key row and approval bar in dark and light, saves PNGs to `app/build/render/`, and checks background colors and text contrast |
 | Static analysis | Android lint (`lintDebug`) | Fails on any error. Known false positives are suppressed in code with the reason next to them |
 | Manual | Real device | IME behavior (Samsung Keyboard, Gboard), K380, Tailscale sign-in, auto-update |
 

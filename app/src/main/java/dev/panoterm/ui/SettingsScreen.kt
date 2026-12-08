@@ -62,6 +62,7 @@ fun SettingsScreen(
     biometricAvailable: Boolean,
     onLicenses: () -> Unit,
     onKeyBar: () -> Unit,
+    onTopBar: () -> Unit,
     onSnippets: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -70,8 +71,6 @@ fun SettingsScreen(
     val res = androidx.compose.ui.platform.LocalResources.current
     var backupMode by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) } // "export" | "import"
     var pendingUri by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null) }
-    var topBarEdit by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (topBarEdit) TopBarEditorDialog(app) { topBarEdit = false }
 
     val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -119,7 +118,7 @@ fun SettingsScreen(
 
             Group(stringResource(R.string.settings_keyboard), Icons.Rounded.Keyboard) {
                 NavRow(stringResource(R.string.settings_edit_keybar), onClick = onKeyBar)
-                NavRow(stringResource(R.string.settings_edit_topbar)) { topBarEdit = true }
+                NavRow(stringResource(R.string.settings_edit_topbar), onClick = onTopBar)
                 NavRow(stringResource(R.string.settings_edit_snippets), onClick = onSnippets)
                 Toggle(stringResource(R.string.settings_caps_ctrl), stringResource(R.string.settings_caps_ctrl_sub), v.capsAsCtrl) { b ->
                     app.settings.update { it.copy(capsAsCtrl = b) }

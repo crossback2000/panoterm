@@ -372,9 +372,9 @@ fun TerminalScreen(
         }
     }
 
-    // While the file browser or the search row is open, hardware keys go to its text fields,
-    // not the terminal.
-    val textFieldOpen = filesOpen || searchOpen
+    // While the file browser, the search row or the top bar editor is open, hardware keys go
+    // there, not to the terminal.
+    val textFieldOpen = filesOpen || searchOpen || topBarEdit
     DisposableEffect(textFieldOpen) {
         if (textFieldOpen) {
             if (activity.keyTarget === input) activity.keyTarget = null
@@ -575,6 +575,11 @@ fun TerminalScreen(
             )
         }
 
+        if (topBarEdit) {
+            androidx.activity.compose.BackHandler { topBarEdit = false }
+            TopBarEditorScreen(app) { topBarEdit = false }
+        }
+
         // Over both the terminal's and the file browser's top bars.
         TransferBar(session, Modifier.align(Alignment.TopCenter).padding(top = 44.dp))
     }
@@ -596,7 +601,6 @@ fun TerminalScreen(
             dismissButton = { TextButton(onClick = { confirmUrl = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (topBarEdit) TopBarEditorDialog(app) { topBarEdit = false }
     if (installTmuxAsk) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { installTmuxAsk = false },
