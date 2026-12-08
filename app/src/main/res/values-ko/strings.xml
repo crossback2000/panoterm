@@ -279,6 +279,7 @@
     <string name="keyhelp_end">줄 맨 끝으로</string>
     <string name="keyhelp_ctrlr">Ctrl+R · 입력 기록 검색</string>
     <string name="keyhelp_ctrlo">Ctrl+O · Claude Code 상세 보기</string>
+    <string name="keyhelp_ctrlx">Ctrl+X · 이어서 Enter: Claude Code 작업이 끝난 뒤 보내도록 대기열에 넣기</string>
     <string name="keyhelp_ctrld">Ctrl+D · 입력 끝 / 셸 종료</string>
     <string name="keyhelp_nl">Shift+Enter · 보내지 않고 줄만 바꿈</string>
     <string name="tmuxkey_new">새 창</string>
