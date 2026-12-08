@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
@@ -54,12 +55,12 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w400dp-h800dp-xxhdpi", application = android.app.Application::class)
 class DesignRenderTest {
-    private fun render(name: String, light: Boolean, content: @Composable () -> Unit): Bitmap {
+    private fun render(name: String, light: Boolean, h: Int = 2400, content: @Composable () -> Unit): Bitmap {
         val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         act.setContent { PanoTheme(light) { Box(Modifier.fillMaxSize().background(pano.screen)) { content() } } }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         val root = act.window.decorView
-        val w = 1200; val h = 2400
+        val w = 1200
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
@@ -155,6 +156,30 @@ class DesignRenderTest {
             for ((t, s) in pairs) {
                 val r = contrast(t.toArgb(), s.toArgb())
                 assertTrue("${if (light) "light" else "dark"}: ${Integer.toHexString(t.toArgb())} on ${Integer.toHexString(s.toArgb())} = $r", r >= 4.5)
+            }
+        }
+    }
+
+    /** The host form (saved host, key login) and the key row editor, whole pages, in both themes. */
+    @Test
+    fun editorScreens() {
+        // Key labels resolve through App.instance (str()); give it the test application's resources.
+        val app = dev.panoterm.App()
+        android.content.ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", android.content.Context::class.java)
+            .apply { isAccessible = true }.invoke(app, org.robolectric.RuntimeEnvironment.getApplication())
+        dev.panoterm.App::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, app)
+        for (light in listOf(false, true)) {
+            render("host-edit", light, h = 4000) {
+                val form = remember {
+                    HostForm(Host(id = "1", name = "vm-prod", address = "vm-prod.tail1234.ts.net", user = "ubuntu"), keyId = "k1", usePassword = false)
+                }
+                HostEditContent(
+                    form, listOf(KeyChoice("k1", "oci", "ssh-ed25519", "SHA256:oJ1p4efs3FzLCXmNIq0wE2c9vH7aTn5bYd8kRuS1xZg")),
+                    isNew = false, savedPassword = false, onBack = {}, onManageKeys = {}, onSave = {}, onPin = {}, onDelete = {},
+                )
+            }
+            render("keybar-edit", light, h = 6400) {
+                KeyBarEditorContent(listOf("tab", "esc", "left", "right", "palette", "slash", "bs"), onSave = {}, onBack = {})
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.layout.size
@@ -100,23 +101,43 @@ val ALL_KEYS: List<BarKey> get() = listOf(
 )
 
 /** What a key does, shown under its label in the key bar editor (short labels like ⇧Tab are cryptic). */
-val KEY_HELP: Map<String, String> get() = mapOf(
-    "esc" to str(R.string.keyhelp_esc),
-    "stab" to str(R.string.keyhelp_stab),
-    "esc2" to str(R.string.keyhelp_esc2),
-    "ctrlc" to str(R.string.keyhelp_ctrlc),
-    "tab" to str(R.string.keyhelp_tab),
-    "ctrl" to str(R.string.keyhelp_ctrl),
-    "alt" to str(R.string.keyhelp_alt),
-    "pad" to str(R.string.keyhelp_pad),
-    "palette" to str(R.string.keyhelp_palette),
-    "bs" to str(R.string.keyhelp_bs),
-    "home" to str(R.string.keyhelp_home),
-    "end" to str(R.string.keyhelp_end),
-    "ctrlr" to str(R.string.keyhelp_ctrlr),
-    "ctrlo" to str(R.string.keyhelp_ctrlo),
-    "ctrld" to str(R.string.keyhelp_ctrld),
-    "nl" to str(R.string.keyhelp_nl),
+/** Each key's one-line description (string resource). */
+val KEY_HELP_RES: Map<String, Int> = mapOf(
+    "esc" to R.string.keyhelp_esc,
+    "stab" to R.string.keyhelp_stab,
+    "esc2" to R.string.keyhelp_esc2,
+    "ctrlc" to R.string.keyhelp_ctrlc,
+    "tab" to R.string.keyhelp_tab,
+    "ctrl" to R.string.keyhelp_ctrl,
+    "alt" to R.string.keyhelp_alt,
+    "pad" to R.string.keyhelp_pad,
+    "palette" to R.string.keyhelp_palette,
+    "bs" to R.string.keyhelp_bs,
+    "home" to R.string.keyhelp_home,
+    "end" to R.string.keyhelp_end,
+    "ctrlr" to R.string.keyhelp_ctrlr,
+    "ctrlo" to R.string.keyhelp_ctrlo,
+    "ctrld" to R.string.keyhelp_ctrld,
+    "nl" to R.string.keyhelp_nl,
+    "left" to R.string.keyhelp_left,
+    "right" to R.string.keyhelp_right,
+    "up" to R.string.keyhelp_up,
+    "down" to R.string.keyhelp_down,
+    "slash" to R.string.keyhelp_slash,
+    "at" to R.string.keyhelp_at,
+    "pipe" to R.string.keyhelp_pipe,
+    "tilde" to R.string.keyhelp_tilde,
+    "dash" to R.string.keyhelp_dash,
+    "bang" to R.string.keyhelp_bang,
+    "hash" to R.string.keyhelp_hash,
+)
+
+/** Groups for the key row editor's hidden keys (a key in none of them falls under "control"). */
+val KEY_GROUPS: List<Pair<Int, List<String>>> = listOf(
+    R.string.keygroup_claude to listOf("stab", "esc2", "ctrlo", "nl"),
+    R.string.keygroup_control to listOf("esc", "tab", "ctrl", "alt", "ctrlc", "ctrlr", "ctrld", "palette"),
+    R.string.keygroup_move to listOf("pad", "left", "right", "up", "down", "home", "end", "bs"),
+    R.string.keygroup_symbols to listOf("slash", "at", "pipe", "tilde", "dash", "bang", "hash"),
 )
 
 val DEFAULT_KEY_IDS = listOf(
@@ -344,6 +365,14 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // The palette key is the same bolt icon as the top bar's palette action.
+        if (k is BarKey.Palette) {
+            androidx.compose.material3.Icon(
+                Icons.Rounded.Bolt, contentDescription = androidx.compose.ui.res.stringResource(R.string.keyhelp_palette),
+                tint = if (pressed) pano.fg else pano.accent, modifier = Modifier.size(20.dp),
+            )
+            return@Box
+        }
         Text(
             k.label,
             color = fg,
