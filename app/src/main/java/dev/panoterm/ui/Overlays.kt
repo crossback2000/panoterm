@@ -76,6 +76,11 @@ fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () ->
     // Light: the bar itself is white like the keys, so a refusal takes the panel grey to keep its shape.
     val refuse = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = if (pano.dark) pano.key else pano.panel, contentColor = pano.fg)
     val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+    // A decision has a feel: a firm tick for going ahead, the reject pattern for no/Esc.
+    val view = androidx.compose.ui.platform.LocalView.current
+    fun buzz(ok: Boolean) = view.performHapticFeedback(
+        if (ok) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.REJECT,
+    )
     Column(Modifier.fillMaxWidth().background(pano.attention)) {
         Box(Modifier.fillMaxWidth().height(2.dp).background(Brand.Waiting))
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -95,16 +100,16 @@ fun ApprovalBar(prompt: ApprovalPrompt, onChoose: (String) -> Unit, onEsc: () ->
                         i == 0 -> first
                         else -> choice
                     }
-                    Button(onClick = { onChoose(n) }, colors = colors, contentPadding = pad, modifier = Modifier.height(40.dp)) {
+                    Button(onClick = { buzz(prompt.multi || !isRefusal(label)); onChoose(n) }, colors = colors, contentPadding = pad, modifier = Modifier.height(40.dp)) {
                         Text("$n. ${label.take(28)}", maxLines = 1)
                     }
                 }
                 // Checkbox menu: numbers toggle; → goes on to Claude's "Submit answers" step.
                 if (prompt.multi) {
-                    Button(onClick = onNext, contentPadding = pad, modifier = Modifier.height(40.dp)) { Text(stringResource(R.string.approval_next)) }
+                    Button(onClick = { buzz(true); onNext() }, contentPadding = pad, modifier = Modifier.height(40.dp)) { Text(stringResource(R.string.approval_next)) }
                 }
                 OutlinedButton(
-                    onClick = onEsc, contentPadding = pad, modifier = Modifier.height(40.dp),
+                    onClick = { buzz(false); onEsc() }, contentPadding = pad, modifier = Modifier.height(40.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, pano.grid),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = pano.fgMuted),
                 ) { Text("Esc") }

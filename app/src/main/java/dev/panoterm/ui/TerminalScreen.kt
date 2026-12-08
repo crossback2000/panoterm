@@ -414,6 +414,11 @@ fun TerminalScreen(
             val pinned = topActionsFor(settings.topBar)
             TerminalTopBar(
                 title = session.host.title + (session.label?.let { " · $it" } ?: ""),
+                subtitle = when (state) {
+                    TermSession.State.CONNECTED -> session.host.user + "@" + session.host.address
+                    TermSession.State.CLOSED -> stringResource(R.string.state_closed)
+                    else -> stringResource(R.string.state_connecting)
+                },
                 state = state,
                 hangulOn = hangulOn,
                 switchable = sessions.size > 1,
@@ -462,7 +467,23 @@ fun TerminalScreen(
                 }
             }
 
-            if (state == TermSession.State.CLOSED) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state == TermSession.State.CONNECTING || state == TermSession.State.IDLE,
+                enter = bannerEnter, exit = bannerExit,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().background(pano.panel).padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StateDot(dev.panoterm.term.AgentState.WORKING, 8)
+                    Text(
+                        stringResource(R.string.connecting_to, session.host.user + "@" + session.host.address),
+                        color = pano.fgMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = state == TermSession.State.CLOSED, enter = bannerEnter, exit = bannerExit) {
                 Banner(
                     pano.dangerBg, pano.onDanger, Icons.Rounded.CloudOff,
                     (message ?: stringResource(R.string.disconnected)) + (reconnectIn?.let { stringResource(R.string.reconnect_in, it) } ?: ""),
@@ -499,8 +520,16 @@ fun TerminalScreen(
                         .onSizeChanged { termView.setBottomInset(it.height) },
                 ) {
                     if (searchOpen) SearchBar(search, onClose = ::closeSearch)
-                    val p = prompt
-                    if (p != null && settings.approvalOverlay) {
+                    // Springs up from the key bar; keeps the last prompt on screen while it leaves.
+                    var shown by remember { mutableStateOf<ApprovalPrompt?>(null) }
+                    prompt?.let { shown = it }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = prompt != null && settings.approvalOverlay,
+                        enter = androidx.compose.animation.slideInVertically(motionSpring()) { it } + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160)) { it } +
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+                    ) {
+                        val p = shown ?: return@AnimatedVisibility
                         ApprovalBar(
                             p,
                             onChoose = { n -> input.settle(); session.send(n) },
@@ -656,6 +685,7 @@ private fun NextToCursor(anchor: IntRange?, content: @Composable () -> Unit) {
 @Composable
 fun TerminalTopBar(
     title: String,
+    subtitle: String = "",
     state: TermSession.State,
     hangulOn: Boolean,
     switchable: Boolean,
@@ -673,37 +703,52 @@ fun TerminalTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ToolIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = onBack)
-        StatusDot(
-            when (state) {
-                TermSession.State.CONNECTED -> Brand.Ok
-                TermSession.State.CLOSED -> Brand.Danger
-                else -> Brand.Waiting
-            },
-        )
-        // Title takes whatever is left; the action buttons always stay visible.
+        // Title takes whatever is left; the action buttons always stay visible. The session
+        // name leads; the connection (state light, user@host) sits under it.
         Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.padding(start = 8.dp, end = 4.dp).then(if (switchable) Modifier.clickableNoFocus(onTitle) else Modifier),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                Modifier.padding(start = 4.dp, end = 4.dp).then(if (switchable) Modifier.clickableNoFocus(onTitle) else Modifier),
             ) {
-                Text(
-                    title, color = pano.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
-                if (switchable) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = pano.dim, modifier = Modifier.size(20.dp))
-                if (hangulOn) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.hangul_indicator), color = pano.onPrimarySoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(pano.primarySoft)
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        title, color = pano.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (switchable) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = pano.dim, modifier = Modifier.size(18.dp))
+                    if (hangulOn) {
+                        Text(
+                            stringResource(R.string.hangul_indicator), color = pano.onPrimarySoft, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            lineHeight = 12.sp,
+                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(pano.primarySoft)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                if (subtitle.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val dot by androidx.compose.animation.animateColorAsState(
+                            when (state) {
+                                TermSession.State.CONNECTED -> Brand.Ok
+                                TermSession.State.CLOSED -> Brand.Danger
+                                else -> Brand.Waiting
+                            },
+                            label = "state",
+                        )
+                        StatusDot(dot, size = 6.dp)
+                        Text(
+                            subtitle, color = pano.fgMuted, fontSize = 11.sp, lineHeight = 14.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp),
+                        )
+                    }
                 }
             }
             titleMenu()
         }
         pinned.forEach { a ->
             val on = a.id == "tmux" && tmuxShown
-            ToolIcon(a.icon, a.label, tint = if (on) pano.accent else pano.fgMuted) { onAction(a.id) }
+            // Secondary to the title: the dimmer tint, the accent only for a toggle that is on.
+            ToolIcon(a.icon, a.label, tint = if (on) pano.accent else pano.dim) { onAction(a.id) }
         }
         Box {
             ToolIcon(Icons.Rounded.MoreVert, stringResource(R.string.more), onClick = onMore)
@@ -765,3 +810,9 @@ private class TermToolbar {
 
     fun hide() { mode?.let { mode = null; it.finish() } }
 }
+
+/** The app's motion spring: quick, settles with a hint of overshoot (Material 3 expressive "spatial" spec). */
+internal fun <T> motionSpring() = androidx.compose.animation.core.spring<T>(dampingRatio = 0.8f, stiffness = 380f)
+
+private val bannerEnter = androidx.compose.animation.expandVertically(motionSpring()) + androidx.compose.animation.fadeIn()
+private val bannerExit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))

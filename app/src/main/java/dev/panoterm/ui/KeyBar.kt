@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -303,9 +304,15 @@ fun KeyCap(k: BarKey, active: Boolean, wide: Boolean = false, accent: Boolean = 
         accent -> pano.onPrimary
         else -> pano.fg
     }
+    // Pressed keys sink a little and spring back (felt with the tap haptic).
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.92f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 900f), label = "press",
+    )
     Box(
         Modifier
             .padding(horizontal = 2.dp, vertical = 2.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .height(42.dp)
             .widthIn(min = if (wide) 84.dp else 44.dp)
             .clip(RoundedCornerShape(10.dp))

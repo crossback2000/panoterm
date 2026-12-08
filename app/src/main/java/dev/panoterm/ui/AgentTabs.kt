@@ -95,11 +95,14 @@ private fun WindowChip(w: TmuxWindow, onTap: () -> Unit) {
 @Composable
 private fun Chip(label: String, state: AgentState, selected: Boolean, onTap: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    val bg = when {
-        state == AgentState.WAITING -> Brand.Waiting.copy(alpha = 0.18f)
-        selected -> pano.raised
-        else -> pano.panel
-    }
+    val bg by androidx.compose.animation.animateColorAsState(
+        when {
+            state == AgentState.WAITING -> Brand.Waiting.copy(alpha = 0.18f)
+            selected -> pano.raised
+            else -> pano.panel
+        },
+        label = "chip",
+    )
     Row(
         Modifier.clip(shape).background(bg)
             .then(if (selected) Modifier.border(1.dp, pano.accent.copy(alpha = 0.6f), shape) else Modifier)
