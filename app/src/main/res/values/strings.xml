@@ -284,6 +284,7 @@
     <string name="keyhelp_end">To end of line</string>
     <string name="keyhelp_ctrlr">Ctrl+R · search input history</string>
     <string name="keyhelp_ctrlo">Ctrl+O · Claude Code detailed view</string>
+    <string name="keyhelp_ctrlx">Ctrl+X · then Enter: queue the message until Claude Code finishes its step</string>
     <string name="keyhelp_ctrld">Ctrl+D · end of input / exit shell</string>
     <string name="keyhelp_nl">Shift+Enter · new line without sending</string>
     <string name="tmuxkey_new">New</string>

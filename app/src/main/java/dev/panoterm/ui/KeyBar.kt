@@ -96,6 +96,7 @@ val ALL_KEYS: List<BarKey> get() = listOf(
     BarKey.Code("end", "End", KeyEvent.KEYCODE_MOVE_END),
     BarKey.Raw("ctrlr", "^R", "\u0012"),
     BarKey.Raw("ctrlo", "^O", "\u000f"),
+    BarKey.Raw("ctrlx", "^X", "\u0018"),
     BarKey.Raw("ctrld", "^D", "\u0004"),
     BarKey.Raw("nl", str(R.string.key_newline), "\u001b\r"),
 )
@@ -117,6 +118,7 @@ val KEY_HELP_RES: Map<String, Int> = mapOf(
     "end" to R.string.keyhelp_end,
     "ctrlr" to R.string.keyhelp_ctrlr,
     "ctrlo" to R.string.keyhelp_ctrlo,
+    "ctrlx" to R.string.keyhelp_ctrlx,
     "ctrld" to R.string.keyhelp_ctrld,
     "nl" to R.string.keyhelp_nl,
     "left" to R.string.keyhelp_left,
@@ -134,7 +136,7 @@ val KEY_HELP_RES: Map<String, Int> = mapOf(
 
 /** Groups for the key row editor's hidden keys (a key in none of them falls under "control"). */
 val KEY_GROUPS: List<Pair<Int, List<String>>> = listOf(
-    R.string.keygroup_claude to listOf("stab", "esc2", "ctrlo", "nl"),
+    R.string.keygroup_claude to listOf("stab", "esc2", "ctrlx", "ctrlo", "nl"),
     R.string.keygroup_control to listOf("esc", "tab", "ctrl", "alt", "ctrlc", "ctrlr", "ctrld", "palette"),
     R.string.keygroup_move to listOf("pad", "left", "right", "up", "down", "home", "end", "bs"),
     R.string.keygroup_symbols to listOf("slash", "at", "pipe", "tilde", "dash", "bang", "hash"),
