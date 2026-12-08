@@ -52,7 +52,7 @@ PanoTerm 자체는 [MIT 라이선스](LICENSE)입니다. 아래는 PanoTerm에 �
 | 구성요소 | 라이선스 | 용도 |
 |---|---|---|
 | JUnit 4 | EPL-1.0 | 단위 테스트 |
-| Robolectric | MIT | `TerminalView` 렌더링 테스트 |
+| Robolectric | MIT | `TerminalView`·화면 디자인 렌더링 테스트 |
 | JSON-java (`org.json`) | Public Domain | 테스트 기준값 읽기 |
 | xterm.js 6.0.0 (npm, `tools/vt-reference`) | MIT | 차등 테스트 기준값 생성 |
 

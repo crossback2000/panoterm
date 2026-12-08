@@ -249,7 +249,7 @@
     <string name="palette_title">Commands</string>
     <string name="search">Search</string>
     <string name="palette_no_enter">  (no Enter)</string>
-    <string name="palette_empty">None. Add some in Settings → Edit commands.</string>
+    <string name="palette_empty">None. Add some in Settings → Edit command palette.</string>
     <string name="top_search">Search output</string>
     <string name="search_hint">Search output</string>
     <string name="search_none">No matches</string>

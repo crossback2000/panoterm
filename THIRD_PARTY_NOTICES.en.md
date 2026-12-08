@@ -52,7 +52,7 @@ All under the **Apache License 2.0** (`Apache-2.0.txt`):
 | Component | License | Purpose |
 |---|---|---|
 | JUnit 4 | EPL-1.0 | Unit tests |
-| Robolectric | MIT | `TerminalView` rendering tests |
+| Robolectric | MIT | `TerminalView` and screen design rendering tests |
 | JSON-java (`org.json`) | Public Domain | Reading test reference data |
 | xterm.js 6.0.0 (npm, `tools/vt-reference`) | MIT | Generating differential test reference data |
 

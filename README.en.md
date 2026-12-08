@@ -85,7 +85,8 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 - **Prompt composer** (`✎`): write and edit a long prompt over several lines in a normal text field, then send it at once. Unsent text stays as a per-host draft, and sent prompts can be reused from the recent history (30 entries).
 - **Autocomplete**: suggests `/` commands in Claude's input box, user commands (`~/.claude/commands`), skills, `@` files and `cd` paths in the shell. Server lookups run on a separate SSH channel and never mix with terminal input.
 - **Smart selection**: a long press on Claude's input box selects everything typed and copies it without the `❯` and the line breaks added for the screen width. In output, select a word and widen it from the toolbar: **sentence → paragraph → answer → all**; answers are copied without the `●`/`⎿` markers and indentation. **Handles** at both ends move the start and end separately, with a magnifier showing the boundary while you drag. Dragging to the top or bottom edge scrolls; dragging to the left or right edge reaches the first or last cell of the line.
-- **Command palette** (`⚡`): sends commands such as `/compact`, `/clear` or `claude --continue` in one tap. The list is editable.
+- **Command palette** (`⚡`): sends commands such as `/compact`, `/clear` or `claude --continue` in one tap. Add, edit, delete and reorder them under Settings → Edit command palette.
+- **Queue while working** (`^X`): while Claude is working, Enter sends at once and interrupts it. Type a message and press `^X` → Enter to queue it instead, so it is sent after the current step without interrupting. Add `^X` to the on-screen key row to use it.
 - **File browser** (`📁`): an SFTP browser that opens in the terminal's current folder, with a syntax-highlighting viewer and a simple editor. It asks before overwriting a file that changed on the server, saves by atomic replacement and opens `.env` files with values masked. Long-press a file to **save it to the phone**.
 - **Images and files** (`🖼`, `📎`): upload photos or any files (PDF, logs, zip, …), several at once, to `~/.cache/panoterm/` on the server and insert their paths into the prompt. No size limit (sent in chunks) and cancellable from the progress bar. Uploaded files are deleted after 7 days.
 - **Share to PanoTerm**: choose "Share → PanoTerm" in the gallery, a file manager or a browser to upload into an open session and insert the path (text is pasted as is).
@@ -112,7 +113,19 @@ PanoTerm is an Android SSH client for running AI coding agents such as Claude Co
 - Settings → Theme: follow system, dark (default) or light. The app and the terminal change together.
 - The light terminal uses 16 colors tuned for a white background (based on GitHub Light). Programs that ask for the background color (OSC 11) get the current theme's.
 - Claude Code has its own color setting: match it with `/theme` inside Claude.
-- The on-screen key bar can be reordered and customized, with a description for each key in the editor.
+- The status bar and navigation bar icons also follow the app theme, not the system's.
+
+### 3.6 Customizing the screen
+
+Three editors share one layout (grouped cards, reordering by dragging the ≡ handle).
+
+| Editor | Opened from | Contents |
+|---|---|---|
+| On-screen key row | Settings → Edit on-screen key row | A live preview of the key row. Keys you can add are grouped as Claude Code, control, move & edit and symbols, each with a description. ⏎ Enter always stays at the right end. |
+| Terminal top-bar icons | Settings → Edit terminal top-bar icons, the terminal's ⋮ menu | A live preview of the top bar. Checked icons go on the top bar, the rest into the ⋮ menu. On a narrow screen 4–5 fit well. |
+| Command palette | Settings → Edit command palette | Tap a command to edit its name, text and whether Enter is sent, or to delete it. |
+
+Resetting to the defaults asks first.
 
 ---
 
@@ -160,7 +173,7 @@ Please report security vulnerabilities privately as described in the [security p
 1. Download the latest `PanoTerm-x.y.z.apk` from [Releases](../../releases) and install it ("Install unknown apps" must be allowed).
 2. Tap **Tailscale sign-in** and approve in the browser. Skip this if you only use direct connections.
 3. Under **SSH keys**, create a key and add its public key to `~/.ssh/authorized_keys` on the server. Skip this to sign in with a password only.
-4. Tap **+ Add** in the tailnet device list, set the user and sign-in method (SSH key or password) and save.
+4. Tap a device's **+** in the tailnet device list, or enter an address with the **Add host** button; set the user and sign-in method (SSH key or password) and save.
 5. Confirm the server's host key fingerprint on the first connection.
 
 **Language**: the app follows the device language (Korean if the device is in Korean, English otherwise). On Android 13 or later you can change it under **Settings → Language** or in the system's per-app language settings.
@@ -221,7 +234,7 @@ Based on the Logitech K380. On the K380, Fn+Esc locks Fn so F1–F12 work direct
 | Ctrl+Tab | Next session |
 | CapsLock | Use as Ctrl (enable in settings) |
 
-Without a hardware keyboard, use the on-screen key bar. The default set is Tab, Esc, cursor pad (`◀ ▶`), arrow keys, command palette, `/`, ⌫ and Enter. Under Settings → Edit key bar you can add ⇧Tab, double Esc, ^C, Ctrl/Alt, symbol keys and more, and reorder them.
+Without a hardware keyboard, use the on-screen key row. The default set is Tab, Esc, cursor pad (`◀ ▶`), arrow keys, command palette (`⚡`), `/`, ⌫ and Enter. Under Settings → Edit on-screen key row you can add ⇧Tab, double Esc, ^X (queue while working), ^O, ^C, Ctrl/Alt, symbol keys and more, and reorder them ([3.6](#36-customizing-the-screen)).
 
 ---
 
@@ -277,7 +290,7 @@ cd core && go test ./...                  # Go core: connect, keepalive, SFTP, f
 |---|---|
 | Unit tests | Input (IME), key encoding, output detection, agent status, choice and working detection (captured real Claude Code screens), autocomplete, backup encryption, tmux commands and more |
 | Differential tests | The terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`) and link detection (`TermTextDifferentialTest`) are compared cell by cell with a JavaScript reference built on xterm.js 6.0.0, on fixed cases, recordings of real programs and fuzzed input |
-| Rendering tests | `TerminalView` is drawn with Android's graphics stack under Robolectric and checked |
+| Rendering tests | `TerminalView` and the main screens (host list and form, the three editors, the terminal's top bar, key row and approval bar) are drawn in dark and light with Android's graphics stack under Robolectric, checking colors and text contrast |
 | Static analysis | Android lint. Any lint error fails CI (e.g. an API newer than minSdk) |
 
 Reference data for the differential tests is generated with [`tools/vt-reference`](tools/vt-reference/README.md). When you change emulator behavior, regenerate it and review the differences.

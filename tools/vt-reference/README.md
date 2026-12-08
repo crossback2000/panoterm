@@ -1,13 +1,13 @@
 # vt-reference
 
-xterm.js 6.0.0 — the renderer PanoTerm used before its native terminal — as the reference the
-native emulator (`app/src/main/java/dev/panoterm/term/vt/`) is checked against.
+xterm.js 6.0.0 as the reference the native emulator (`app/src/main/java/dev/panoterm/term/vt/`,
+a Kotlin port of xterm.js) is checked against.
 
 ```sh
 cd tools/vt-reference && npm ci
 node run-cases.mjs            # expected states for app/src/test/resources/vt/cases (cases.mjs, recordings, fixed fuzz set)
-node gen-panotext.mjs         # expected PanoText results: prompts, find, selection ranges (legacy/tables.cjs = the former tables.js)
-node gen-termtext.mjs         # expected TermText results (the former term.js functions)
+node gen-panotext.mjs         # expected PanoText results: prompts, find, selection ranges
+node gen-termtext.mjs         # expected TermText results
 node gen-tables.mjs           # regenerates UnicodeTables.kt and Charsets.kt from xterm.js
 python3 record.py NAME…       # records real programs (see SCRIPTS); refuses to save personal data
 
