@@ -94,7 +94,7 @@ class DesignRenderTest {
     @Composable
     private fun TerminalChrome() = Column(Modifier.fillMaxSize()) {
         TerminalTopBar(
-            title = "vm-prod · claude", state = TermSession.State.CONNECTED, hangulOn = true, switchable = true,
+            title = "vm-prod · claude", subtitle = "ubuntu@vm-prod.tail1234.ts.net", state = TermSession.State.CONNECTED, hangulOn = true, switchable = true,
             pinned = listOf(
                 TopAction("files", androidx.compose.material.icons.Icons.Rounded.FolderOpen, "Files"),
                 TopAction("compose", androidx.compose.material.icons.Icons.Rounded.EditNote, "Compose"),
@@ -135,6 +135,14 @@ class DesignRenderTest {
             val expected = panoColorScheme(light).background.toArgb()
             assertTrue("hosts bg ${Integer.toHexString(bg)} != ${Integer.toHexString(expected)}", bg == expected)
             render("terminal", light) { TerminalChrome() }
+            // First launch: no hosts, no sessions, Tailscale not signed in.
+            render("hosts-empty", light) {
+                HostListContent(
+                    hosts = emptyList(), sessions = emptyList(), tsState = "NeedsLogin", authUrl = "https://login.invalid", tsError = "",
+                    peers = emptyList(), updateCard = null, onOpenSession = {}, onConnect = {}, onEdit = { _, _ -> }, onKeys = {},
+                    onSettings = {}, onTsLogin = {}, onTsRefresh = {}, onTsLogout = {},
+                )
+            }
         }
         // Text pairs of the Material screens: WCAG AA.
         for (light in listOf(false, true)) {

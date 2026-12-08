@@ -175,7 +175,11 @@
     <string name="key_delete_text">Deletes the key \'%1$s\'. This can\'t be undone.</string>
     <string name="hosts_open_sessions">Open sessions</string>
     <string name="hosts_saved">Saved hosts</string>
-    <string name="hosts_empty">No hosts yet. Tap Add host, or pick one of the Tailnet devices below.</string>
+    <string name="hosts_empty">All it takes is an SSH address and a key (or password). Sign in to Tailscale and your tailnet devices show up below.</string>
+    <string name="hosts_hold_hint">Hold to edit</string>
+    <string name="hosts_empty_title">Connect your first server</string>
+    <string name="host_menu_connect">Connect</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
     <string name="hosts_need_key">Set an SSH key or password first</string>
     <string name="hosts_tailnet">Tailnet devices</string>
     <string name="ts_login">Tailscale login (browser)</string>

@@ -3,7 +3,22 @@ package dev.panoterm.ui
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -140,12 +155,17 @@ fun HostListContent(
     onTsRefresh: () -> Unit,
     onTsLogout: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    // Expanded at the top of the list; while scrolled it folds to its icon and covers less.
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            // With no hosts the empty-state card carries the same button.
+            if (hosts.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = { onEdit(null, null) },
+                expanded = fabExpanded,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.host_add)) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -155,6 +175,7 @@ fun HostListContent(
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -163,27 +184,45 @@ fun HostListContent(
             item { TailscaleCard(tsState, authUrl, tsError, onTsLogin, onTsRefresh, onTsLogout) }
 
             if (sessions.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.hosts_open_sessions)) }
-                items(sessions, key = { "s-${it.id}" }) { s -> SessionRow(s) { onOpenSession(s.id) } }
-            }
-
-            item { SectionHeader(stringResource(R.string.hosts_saved)) }
-            if (hosts.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.hosts_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                    )
+                item(key = "h-sessions") { SectionHeader(stringResource(R.string.hosts_open_sessions), Modifier.animateItem()) }
+                // One card, one row per session (as the settings groups and the tailnet list).
+                item(key = "sessions") {
+                    CardSurface(Modifier.animateItem(placementSpec = itemSpring)) {
+                        Column(Modifier.animateContentSize(sizeSpring)) {
+                            sessions.forEachIndexed { i, s ->
+                                key(s.id) {
+                                    if (i > 0) HorizontalDivider(Modifier.padding(start = 38.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                    SessionRow(s) { onOpenSession(s.id) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            items(hosts, key = { it.id }) { h -> HostRow(h, onConnect = { onConnect(h) }, onEdit = { onEdit(h.id, null) }) }
+
+            item(key = "h-hosts") {
+                Row(Modifier.animateItem(), verticalAlignment = Alignment.Bottom) {
+                    SectionHeader(stringResource(R.string.hosts_saved), Modifier.weight(1f))
+                    // Editing moved off every row into a long press; this says where it went.
+                    if (hosts.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.hosts_hold_hint), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp, bottom = 6.dp),
+                        )
+                    }
+                }
+            }
+            if (hosts.isEmpty()) {
+                item(key = "empty") { EmptyHosts(Modifier.animateItem(), onAdd = { onEdit(null, null) }, onKeys = onKeys) }
+            }
+            items(hosts, key = { it.id }) { h ->
+                HostRow(h, Modifier.animateItem(placementSpec = itemSpring), onConnect = { onConnect(h) }, onEdit = { onEdit(h.id, null) })
+            }
 
             if (peers.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.hosts_tailnet)) }
-                item {
-                    CardSurface {
+                item(key = "h-tailnet") { SectionHeader(stringResource(R.string.hosts_tailnet), Modifier.animateItem()) }
+                item(key = "tailnet") {
+                    CardSurface(Modifier.animateItem(placementSpec = itemSpring)) {
                         Column {
                             peers.forEachIndexed { i, p ->
                                 if (i > 0) HorizontalDivider(Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -226,11 +265,25 @@ private fun Header(hostCount: Int, sessionCount: Int, onKeys: () -> Unit, onSett
 
 /** A rounded card on the screen background (white in the light theme). */
 @Composable
-fun CardSurface(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+fun CardSurface(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    content: @Composable () -> Unit,
+) {
     val shape = MaterialTheme.shapes.large
     val c = MaterialTheme.colorScheme
     val borderColor = c.outlineVariant
-    if (onClick != null) {
+    if (onClick != null && onLongClick != null) {
+        @OptIn(ExperimentalFoundationApi::class)
+        Surface(
+            modifier = modifier.fillMaxWidth().clip(shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel),
+            shape = shape, color = c.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor), content = content,
+        )
+    } else if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = c.surfaceContainerLow,
             border = androidx.compose.foundation.BorderStroke(1.dp, borderColor), content = content)
     } else {
@@ -332,8 +385,11 @@ private fun SessionRow(s: SessionItem, onClick: () -> Unit) {
         TermSession.State.CONNECTING, TermSession.State.IDLE -> Brand.Waiting to stringResource(R.string.state_connecting)
         TermSession.State.CLOSED -> Brand.Offline to stringResource(R.string.state_closed)
     }
-    CardSurface(onClick = onClick) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    run {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (s.state == TermSession.State.CONNECTED) StateDot(s.agent, 10) else StatusDot(color, size = 10.dp)
             Spacer(Modifier.width(12.dp))
             Text(
@@ -355,9 +411,16 @@ private fun SessionRow(s: SessionItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HostRow(h: Host, onConnect: () -> Unit, onEdit: () -> Unit) {
-    CardSurface(onClick = onConnect) {
-        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun HostRow(h: Host, modifier: Modifier = Modifier, onConnect: () -> Unit, onEdit: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    Box(modifier) {
+    CardSurface(
+        onClick = onConnect,
+        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
+        onLongClickLabel = stringResource(R.string.edit),
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val hue = hostHue(h.id)
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(hue.copy(alpha = if (pano.dark) 0.18f else 0.16f)),
@@ -384,8 +447,54 @@ private fun HostRow(h: Host, onConnect: () -> Unit, onEdit: () -> Unit) {
                     }
                 }
             }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = androidx.compose.ui.unit.DpOffset(56.dp, 0.dp)) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.host_menu_connect)) },
+            leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null) },
+            onClick = { menu = false; onConnect() },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.edit)) },
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            onClick = { menu = false; onEdit() },
+        )
+    }
+    }
+}
+
+/** Spring for list items moving (a card added, removed or reordered). */
+private val itemSpring = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+private val sizeSpring = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** No hosts yet (first launch): what to do next, with the two actions that do it. */
+@Composable
+private fun EmptyHosts(modifier: Modifier = Modifier, onAdd: () -> Unit, onKeys: () -> Unit) {
+    CardSurface(modifier) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconTile(
+                Icons.Rounded.Terminal, container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.primary, size = 56.dp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.hosts_empty_title), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.hosts_empty), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onKeys) { Text(stringResource(R.string.ssh_keys)) }
+                Button(onClick = onAdd) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.host_add))
+                }
             }
         }
     }
