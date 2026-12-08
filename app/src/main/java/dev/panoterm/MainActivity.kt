@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -149,14 +150,31 @@ class MainActivity : FragmentActivity() {
     /** The session shown last: offered first when something is shared. */
     var lastSessionId: String? = null
 
+    /** The app theme is light: dark status/navigation bar icons. */
+    @Volatile private var lightBars = false
+
+    /**
+     * One style whose dark/light decision reads [lightBars]. enableEdgeToEdge keeps the style of
+     * its first call and re-applies it on every configuration change (rotation, keyboard,
+     * uiMode); a fixed dark style from onCreate therefore turned the icons white again in the
+     * light theme. Reading the field makes every re-application use the current theme.
+     */
+    private val barStyle = SystemBarStyle.auto(
+        android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+    ) { !lightBars }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app is always dark: light status/navigation bar icons. The default follows the
-        // system theme, which in light mode drew dark icons on our black bar (invisible).
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        // System bar icons follow the app theme (Settings), not the system's: see [barStyle].
+        // Decided here already so the first frame does not show the wrong icon color.
+        lightBars = when (App.instance.settings.values.value.theme) {
+            Settings.ThemeMode.LIGHT -> true
+            Settings.ThemeMode.DARK -> false
+            Settings.ThemeMode.SYSTEM -> resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        window.isNavigationBarContrastEnforced = false
         // Android 17+ blocks LAN traffic (SSH to 192.168.x.x, Tailscale's direct path to a peer
         // on the same Wi-Fi) until ACCESS_LOCAL_NETWORK is granted. Without it Tailscale still
         // works over the internet/DERP, so a denial only costs LAN hosts and latency.
@@ -176,10 +194,13 @@ class MainActivity : FragmentActivity() {
                 Settings.ThemeMode.DARK -> false
                 Settings.ThemeMode.SYSTEM -> !isSystemInDarkTheme()
             }
-            LaunchedEffect(light) {
-                val bar = if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+            // Re-applied on configuration changes too, so the contrast setting the library
+            // re-enables there (it runs before Compose sees the new configuration) is undone.
+            val configuration = LocalConfiguration.current
+            LaunchedEffect(light, configuration) {
+                lightBars = light
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                window.isNavigationBarContrastEnforced = false
             }
             dev.panoterm.ui.PanoTheme(light) {
               run {
