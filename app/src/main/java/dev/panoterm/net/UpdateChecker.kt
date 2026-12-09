@@ -34,8 +34,8 @@ import androidx.core.content.edit
  *  install  → PackageInstaller session with USER_ACTION_NOT_REQUIRED: after the first
  *             confirmed self-update Android 12+ lets the app update itself silently.
  *
- * Installing restarts the app and drops SSH sessions, so automatic installs wait until
- * no session is open.
+ * Installing kills the app (Android does not reopen it) and drops SSH sessions, so
+ * automatic installs wait until no session is open.
  *
  * download() and install() are single-flight: several triggers (the user's tap, the
  * auto-update check on start, the "sessions closed" watcher) can fire at once, and two

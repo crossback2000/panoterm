@@ -296,13 +296,13 @@
     <string name="upd_get">Download</string>
     <string name="upd_changes">What\'s new</string>
     <string name="upd_later">Later</string>
-    <string name="upd_ready_note">Installing restarts the app and drops open sessions. It installs by itself once you close them.</string>
+    <string name="upd_ready_note">Installing closes the app and drops open sessions. It installs by itself once you close them.</string>
     <string name="upd_install_now">Install now</string>
     <string name="upd_title_failed">Update didn\'t finish</string>
     <string name="upd_available_sub">You have %1$s · %2$s download</string>
     <string name="upd_downloading_sub">Signature and hash are checked when it finishes.</string>
-    <string name="upd_ready_sub">Installing restarts the app.</string>
-    <string name="upd_installing_sub">The app restarts when it\'s done.</string>
+    <string name="upd_ready_sub">Installing closes the app. Open it again when it\'s done.</string>
+    <string name="upd_installing_sub">Open the app again once it closes.</string>
     <string name="upd_verified">Signature and SHA-256 verified</string>
     <string name="upd_retry">Try again</string>
     <string name="upd_badge_new">New</string>

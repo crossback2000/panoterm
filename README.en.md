@@ -242,7 +242,7 @@ Without a hardware keyboard, use the on-screen key row. The default set is Tab, 
 
 - The app checks GitHub releases when opened (at most once every 6 hours).
 - With auto-update on, new versions are downloaded and installed. Downloads are Wi-Fi only by default.
-- If sessions are open, installation waits until they are all closed (installing restarts the app).
+- If sessions are open, installation waits until they are all closed (installing closes the app). Open the app again once it is done.
 - The signing certificate and SHA-256 hash are verified before installation (see [section 5](#5-security-and-privacy)).
 - The first time, "Allow from this source" must be granted.
 

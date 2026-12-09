@@ -291,13 +291,13 @@
     <string name="upd_get">받기</string>
     <string name="upd_changes">변경 내용</string>
     <string name="upd_later">나중에</string>
-    <string name="upd_ready_note">설치하면 앱이 다시 시작돼서 열린 세션이 끊겨요. 세션을 닫으면 자동으로 설치됩니다.</string>
+    <string name="upd_ready_note">설치하면 앱이 닫혀서 열린 세션이 끊겨요. 세션을 닫으면 자동으로 설치됩니다.</string>
     <string name="upd_install_now">지금 설치</string>
     <string name="upd_title_failed">업데이트하지 못했어요</string>
     <string name="upd_available_sub">현재 %1$s · 다운로드 %2$s</string>
     <string name="upd_downloading_sub">다 받으면 서명과 해시를 확인해요.</string>
-    <string name="upd_ready_sub">설치하면 앱이 다시 시작돼요.</string>
-    <string name="upd_installing_sub">끝나면 앱이 다시 시작돼요.</string>
+    <string name="upd_ready_sub">설치하면 앱이 닫혀요. 끝나면 다시 열어 주세요.</string>
+    <string name="upd_installing_sub">앱이 닫히면 다시 열어 주세요.</string>
     <string name="upd_verified">서명·SHA-256 확인 완료</string>
     <string name="upd_retry">다시 시도</string>
     <string name="upd_badge_new">새 버전</string>
