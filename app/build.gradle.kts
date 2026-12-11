@@ -133,4 +133,6 @@ dependencies {
     testImplementation("org.json:json:20260814")
     // Renders TerminalView with Android's real graphics stack on the JVM (TerminalViewRenderTest).
     testImplementation("org.robolectric:robolectric:4.18.1")
+    // Independent Argon2id for BackupCryptoTest (cross-checks the Go core's derivation).
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.86")
 }

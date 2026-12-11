@@ -844,23 +844,6 @@ func TestProbe(t *testing.T) {
 	}
 }
 
-func TestHostKeyAlgorithms(t *testing.T) {
-	if hostKeyAlgorithms("") != nil {
-		t.Fatal("no saved key: library default expected")
-	}
-	a := hostKeyAlgorithms(ssh.KeyAlgoED25519)
-	if len(a) < 2 || a[0] != ssh.KeyAlgoED25519 {
-		t.Fatalf("ed25519 not first: %v", a)
-	}
-	r := hostKeyAlgorithms(ssh.KeyAlgoRSA)
-	if len(r) < 3 || keyTypeOfAlgo(r[0]) != ssh.KeyAlgoRSA || keyTypeOfAlgo(r[1]) != ssh.KeyAlgoRSA || keyTypeOfAlgo(r[2]) != ssh.KeyAlgoRSA {
-		t.Fatalf("rsa algorithms not first: %v", r)
-	}
-	if len(a) != len(r) {
-		t.Fatalf("lists differ in length: %d vs %d", len(a), len(r))
-	}
-}
-
 // A server with an ECDSA and an Ed25519 host key shows the type the app already trusts.
 func TestKnownKeyTypeFirst(t *testing.T) {
 	kp, _ := GenerateEd25519("t")

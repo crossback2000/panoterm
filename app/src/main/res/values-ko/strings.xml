@@ -450,6 +450,9 @@
     <string name="host_tailnet_sub">앱에 내장된 Tailscale로 접속합니다</string>
     <string name="host_tmux_sub">연결이 끊겨도 작업이 서버에 남습니다</string>
     <string name="host_auto_reconnect_sub">네트워크가 돌아오면 다시 연결합니다</string>
+    <string name="host_legacy_algos">구형 서버 호환</string>
+    <string name="host_legacy_algos_sub">SHA-1 같은 오래된 암호 방식도 허용합니다. 기본 방식으로 접속되지 않는 오래된 서버에만 켜세요</string>
+    <string name="note_try_legacy_algos">서버가 오래된 암호 방식만 지원합니다. 믿을 수 있는 서버라면 호스트 편집에서 \'구형 서버 호환\'을 켜세요.</string>
     <string name="host_font_size">글자 크기</string>
     <string name="host_font_range">%1$d–%2$d</string>
     <string name="host_delete">호스트 삭제</string>

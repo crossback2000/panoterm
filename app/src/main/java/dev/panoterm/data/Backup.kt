@@ -15,34 +15,68 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Password-encrypted backup of hosts (with saved login passwords), software SSH keys,
  * known_hosts and snippets.
- * File layout: "PANOBAK2" | salt(16) | iv(12) | AES-256-GCM(JSON), the magic as AAD.
- * Key = PBKDF2-HMAC-SHA256(password, salt, 600000 iterations — OWASP's current minimum).
- * Older "PANOBAK1" files (310000 iterations) still import.
+ * File layout: magic(8) | salt(16) | iv(12) | AES-256-GCM(JSON), the magic as AAD.
+ *  - "PANOBAK3" (written): key = Argon2id(password as UTF-8, salt), 3 passes, 256 MiB, 4 lanes
+ *    (RFC 9106; four times its 64 MiB memory-constrained recommendation). Memory-hard, so GPU
+ *    and ASIC guessing of a stolen file costs far more than with PBKDF2.
+ *  - "PANOBAK2" / "PANOBAK1" (read only): key = PBKDF2-HMAC-SHA256, 600000 / 310000 iterations.
  * Hardware (StrongBox) keys cannot leave the chip and are not included.
  */
 object Backup {
-    /** Format magic → PBKDF2 iterations. The first entry is what new backups are written with. */
+    private sealed interface Kdf {
+        fun derive(password: CharArray, salt: ByteArray): ByteArray
+    }
+
+    private class Pbkdf2(val iterations: Int) : Kdf {
+        override fun derive(password: CharArray, salt: ByteArray): ByteArray {
+            val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val spec = PBEKeySpec(password, salt, iterations, 256)
+            return try { f.generateSecret(spec).encoded } finally { spec.clearPassword() }
+        }
+    }
+
+    private class Argon2id(val time: Int, val memoryKiB: Int, val threads: Int) : Kdf {
+        override fun derive(password: CharArray, salt: ByteArray): ByteArray {
+            val pw = utf8(password)
+            return try { argon2id(pw, salt, time, memoryKiB, threads) } finally { pw.fill(0) }
+        }
+    }
+
+    /** Argon2id(password, salt, time, memoryKiB, threads) → 32 bytes. The Go core in the app; tests swap in another implementation. */
+    internal var argon2id: (ByteArray, ByteArray, Int, Int, Int) -> ByteArray = { pw, salt, t, m, p ->
+        core.Core.argon2idKey(pw, salt, t.toLong(), m.toLong(), p.toLong())
+    }
+
+    /** Format magic → key derivation. The first entry is what new backups are written with. */
     private val FORMATS = listOf(
-        "PANOBAK2".toByteArray() to 600_000,
-        "PANOBAK1".toByteArray() to 310_000,
+        "PANOBAK3".toByteArray() to Argon2id(time = 3, memoryKiB = 256 * 1024, threads = 4),
+        "PANOBAK2".toByteArray() to Pbkdf2(600_000),
+        "PANOBAK1".toByteArray() to Pbkdf2(310_000),
     )
     private const val MAGIC_LEN = 8
 
     data class Summary(val hosts: Int, val keys: Int, val skippedHardwareKeys: Int)
 
-    private fun derive(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
-        val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val spec = PBEKeySpec(password, salt, iterations, 256)
-        val raw = try { f.generateSecret(spec).encoded } finally { spec.clearPassword() }
+    /** UTF-8 bytes of [chars] without an intermediate String (which could not be wiped). */
+    internal fun utf8(chars: CharArray): ByteArray {
+        val buf = Charsets.UTF_8.newEncoder().encode(java.nio.CharBuffer.wrap(chars))
+        val out = ByteArray(buf.remaining()).also { buf.get(it) }
+        if (buf.hasArray()) buf.array().fill(0)
+        return out
+    }
+
+    private fun key(kdf: Kdf, password: CharArray, salt: ByteArray): SecretKeySpec {
+        val raw = kdf.derive(password, salt)
         return try { SecretKeySpec(raw, "AES") } finally { raw.fill(0) }
     }
 
     fun encrypt(plain: ByteArray, password: CharArray): ByteArray {
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val (magic, iterations) = FORMATS.first()
+        val rnd = SecureRandom()
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val (magic, kdf) = FORMATS.first()
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, derive(password, salt, iterations), GCMParameterSpec(128, iv))
+        c.init(Cipher.ENCRYPT_MODE, key(kdf, password, salt), GCMParameterSpec(128, iv))
         c.updateAAD(magic)
         return magic + salt + iv + c.doFinal(plain)
     }
@@ -50,12 +84,12 @@ object Backup {
     /** Throws UiException on wrong password / corrupt file. */
     fun decrypt(blob: ByteArray, password: CharArray): ByteArray {
         val head = if (blob.size > MAGIC_LEN + 28) blob.copyOfRange(0, MAGIC_LEN) else null
-        val (magic, iterations) = FORMATS.firstOrNull { head != null && it.first.contentEquals(head) }
+        val (magic, kdf) = FORMATS.firstOrNull { head != null && it.first.contentEquals(head) }
             ?: throw dev.panoterm.UiException(R.string.backup_not_ptbak)
         val salt = blob.copyOfRange(MAGIC_LEN, MAGIC_LEN + 16)
         val iv = blob.copyOfRange(MAGIC_LEN + 16, MAGIC_LEN + 28)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, derive(password, salt, iterations), GCMParameterSpec(128, iv))
+        c.init(Cipher.DECRYPT_MODE, key(kdf, password, salt), GCMParameterSpec(128, iv))
         c.updateAAD(magic)
         return try {
             c.doFinal(blob, MAGIC_LEN + 28, blob.size - MAGIC_LEN - 28)

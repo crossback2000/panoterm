@@ -20,6 +20,8 @@ data class Host(
     val tmuxSession: String = "main",
     val fontSize: Int = 14,
     val autoReconnect: Boolean = true,
+    /** Also offer SHA-1 key exchange / MAC / ssh-rsa for servers too old for the default list. */
+    val legacyAlgorithms: Boolean = false,
 ) {
     val title: String get() = name.ifBlank { address }
 
@@ -39,6 +41,7 @@ data class Host(
         .put("tmuxSession", tmuxSession)
         .put("fontSize", fontSize)
         .put("autoReconnect", autoReconnect)
+        .put("legacyAlgorithms", legacyAlgorithms)
 
     companion object {
         fun fromJson(o: JSONObject) = Host(
@@ -54,6 +57,7 @@ data class Host(
             tmux = o.optBoolean("tmux", true),
             tmuxSession = o.optString("tmuxSession", "main"),
             fontSize = o.optInt("fontSize", 14),
+            legacyAlgorithms = o.optBoolean("legacyAlgorithms", false),
         )
     }
 }

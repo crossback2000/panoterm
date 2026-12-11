@@ -89,6 +89,7 @@ class HostForm(base: Host, keyId: String?, usePassword: Boolean) {
     var tmuxSession by mutableStateOf(base.tmuxSession)
     var fontSize by mutableIntStateOf(base.fontSize.coerceIn(TerminalView.FONT_MIN, TerminalView.FONT_MAX))
     var autoReconnect by mutableStateOf(base.autoReconnect)
+    var legacyAlgorithms by mutableStateOf(base.legacyAlgorithms)
 }
 
 /** A key as the form lists it. */
@@ -151,6 +152,7 @@ fun HostEditScreen(app: App, hostId: String?, prefill: Host?, onDone: () -> Unit
                     tmuxSession = form.tmuxSession.trim().ifBlank { "main" },
                     fontSize = form.fontSize,
                     autoReconnect = form.autoReconnect,
+                    legacyAlgorithms = form.legacyAlgorithms,
                 )
             )
             onDone()
@@ -272,6 +274,7 @@ fun HostEditContent(
                     )
                 }
                 Toggle(stringResource(R.string.host_auto_reconnect), stringResource(R.string.host_auto_reconnect_sub), form.autoReconnect) { form.autoReconnect = it }
+                Toggle(stringResource(R.string.host_legacy_algos), stringResource(R.string.host_legacy_algos_sub), form.legacyAlgorithms) { form.legacyAlgorithms = it }
                 FontSizeRow(form.fontSize) { form.fontSize = it }
             }
 

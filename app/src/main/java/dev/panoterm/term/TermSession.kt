@@ -339,6 +339,7 @@ class TermSession(
                     setHost(address)
                     setKnownKeyType(known ?: "")
                     setDialAddrs(dialAddrs)
+                    setLegacyAlgorithms(h.legacyAlgorithms)
                     setPort(h.port.toLong())
                     setUser(h.user.trim())
                     if (pem != null) setPrivateKey(pem)
@@ -368,9 +369,12 @@ class TermSession(
                     _message.value = msg
                     _state.value = State.CLOSED
                     note(str(R.string.note_connect_failed, msg))
+                    // The server only speaks algorithms outside the default list: retrying cannot help.
+                    val noCommonAlgo = msg.contains(NO_COMMON_ALGORITHM)
+                    if (noCommonAlgo && !h.legacyAlgorithms) note(str(R.string.note_try_legacy_algos))
                     // A rejected login fails the same way every time; retrying a wrong password
                     // only counts toward server lockouts (fail2ban, PAM faillock).
-                    if (!isAuthFailure(msg)) maybeScheduleReconnect()
+                    if (!isAuthFailure(msg) && !noCommonAlgo) maybeScheduleReconnect()
                 }
             } finally {
                 pem?.fill(0)
@@ -467,6 +471,9 @@ class TermSession(
     companion object {
         /** Must match the errors in core/ssh.go (pinned by TestAuthFailureMessages). */
         private val AUTH_FAILURES = listOf("unable to authenticate", "password rejected", "server asked for more than a password")
+
+        /** x/crypto/ssh's handshake error when client and server share no algorithm of a kind (pinned by TestStrictAlgorithms). */
+        private const val NO_COMMON_ALGORITHM = "no common algorithm"
 
         /**
          * Pasted text with line endings as CR and every control character except Tab and CR

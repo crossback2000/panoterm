@@ -458,6 +458,9 @@
     <string name="host_tailnet_sub">Connects through the app\'s built-in Tailscale</string>
     <string name="host_tmux_sub">Work keeps running on the server if the connection drops</string>
     <string name="host_auto_reconnect_sub">Reconnects when the network is back</string>
+    <string name="host_legacy_algos">Legacy server compatibility</string>
+    <string name="host_legacy_algos_sub">Also allows old algorithms such as SHA-1. Turn on only for old servers the default set cannot reach</string>
+    <string name="note_try_legacy_algos">The server only supports old algorithms. If you trust it, turn on \'Legacy server compatibility\' in the host settings.</string>
     <string name="host_font_size">Font size</string>
     <string name="host_font_range">%1$d–%2$d</string>
     <string name="host_delete">Delete host</string>

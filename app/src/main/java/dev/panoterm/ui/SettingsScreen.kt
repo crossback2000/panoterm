@@ -48,12 +48,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.panoterm.App
 import dev.panoterm.data.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -203,26 +207,36 @@ fun SettingsScreen(
 
     val mode = backupMode
     val uri = pendingUri
+    val scope = rememberCoroutineScope()
     if (mode != null && uri != null) {
         BackupPasswordDialog(
             export = mode == "export",
             onDismiss = { backupMode = null; pendingUri = null },
             onConfirm = { pw ->
                 backupMode = null; pendingUri = null
-                val msg = runCatching {
-                    if (mode == "export") {
-                        val (blob, s) = dev.panoterm.data.Backup.export(app.hosts, app.keys, app.knownHosts.path, app.snippets, pw)
-                        ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(blob) }
-                        res.getString(R.string.backup_done, res.getQuantityString(R.plurals.count_hosts, s.hosts, s.hosts), res.getQuantityString(R.plurals.count_keys, s.keys, s.keys)) +
-                            if (s.skippedHardwareKeys > 0) res.getQuantityString(R.plurals.backup_skipped_hw, s.skippedHardwareKeys, s.skippedHardwareKeys) else ""
-                    } else {
-                        val blob = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                        val s = dev.panoterm.data.Backup.import(blob, pw, app.hosts, app.keys, app.knownHosts, app.snippets)
-                        res.getString(R.string.import_done, res.getQuantityString(R.plurals.count_hosts, s.hosts, s.hosts), res.getQuantityString(R.plurals.count_keys, s.keys, s.keys))
+                // Argon2id (256 MiB) and file I/O off the main thread. The password is wiped
+                // there too, so leaving the screen mid-way (scope cancelled) still clears it.
+                scope.launch {
+                    val msg = withContext(Dispatchers.IO) {
+                        try {
+                            runCatching {
+                                if (mode == "export") {
+                                    val (blob, s) = dev.panoterm.data.Backup.export(app.hosts, app.keys, app.knownHosts.path, app.snippets, pw)
+                                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(blob) }
+                                    res.getString(R.string.backup_done, res.getQuantityString(R.plurals.count_hosts, s.hosts, s.hosts), res.getQuantityString(R.plurals.count_keys, s.keys, s.keys)) +
+                                        if (s.skippedHardwareKeys > 0) res.getQuantityString(R.plurals.backup_skipped_hw, s.skippedHardwareKeys, s.skippedHardwareKeys) else ""
+                                } else {
+                                    val blob = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                                    val s = dev.panoterm.data.Backup.import(blob, pw, app.hosts, app.keys, app.knownHosts, app.snippets)
+                                    res.getString(R.string.import_done, res.getQuantityString(R.plurals.count_hosts, s.hosts, s.hosts), res.getQuantityString(R.plurals.count_keys, s.keys, s.keys))
+                                }
+                            }.getOrElse { res.getString(R.string.failed_with, it.message ?: it.toString()) }
+                        } finally {
+                            pw.fill(' ')
+                        }
                     }
-                }.getOrElse { res.getString(R.string.failed_with, it.message ?: it.toString()) }
-                pw.fill(' ')
-                android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
             },
         )
     }
