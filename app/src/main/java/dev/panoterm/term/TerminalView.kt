@@ -403,7 +403,7 @@ class TerminalView(ctx: Context) : View(ctx) {
      * selection, size...); a cursor blink redraws just the cursor on top of it instead of every
      * cell of the screen twice a second.
      */
-    private var rowsNode: android.graphics.RenderNode? = null
+    private val rowsNode = android.graphics.RenderNode("terminal-rows")
     private var rowsDirty = true
 
     /** Everything that changes what the rows look like goes through here. */
@@ -417,7 +417,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         val top = screenTop() - offsetPx
         val left = screenLeft()
         if (canvas.isHardwareAccelerated && width > 0 && height > 0) {
-            val node = rowsNode ?: android.graphics.RenderNode("terminal-rows").also { rowsNode = it; rowsDirty = true }
+            val node = rowsNode
             if (rowsDirty || !node.hasDisplayList() || node.width != width || node.height != height) {
                 node.setPosition(0, 0, width, height)
                 val rc = node.beginRecording(width, height)
@@ -1563,7 +1563,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        rowsNode?.discardDisplayList()
+        rowsNode.discardDisplayList()
         rowsDirty = true
         magnifier?.dismiss(); magnifier = null
         main.removeCallbacks(blink)
