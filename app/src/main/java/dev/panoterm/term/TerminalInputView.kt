@@ -214,8 +214,11 @@ class TerminalInputView(ctx: Context) : View(ctx) {
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        // NO_PERSONALIZED_LEARNING: the keyboard must not learn (and later suggest or sync)
+        // what is typed into a terminal: commands, hostnames, sometimes passwords.
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
             EditorInfo.IME_ACTION_NONE
         // A new connection starts from an empty field. (No restartInput here: we are inside one.)
         core.newConnection()

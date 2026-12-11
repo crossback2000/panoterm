@@ -9,6 +9,8 @@
     <string name="settings_bio_unavailable">Not available on this device</string>
     <string name="settings_bio_connect">Biometric check on connect</string>
     <string name="settings_bio_connect_sub">Confirm with fingerprint or face for every new SSH session (protects key use)</string>
+    <string name="settings_secure_screen">Protect screen</string>
+    <string name="settings_secure_screen_sub">Block screenshots, screen recording and the preview in recent apps</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_backup_desc">Saves hosts (with saved passwords), SSH keys, server fingerprints and commands into one password-protected file. Use it when you switch phones. Hardware (StrongBox) keys can\'t leave the chip, so they are left out.</string>
     <string name="settings_export">Export</string>
@@ -75,6 +77,9 @@
     <string name="hostkey_verify_hint">Check that it matches `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server.</string>
     <string name="hostkey_replace">Replace and connect</string>
     <string name="hostkey_trust">Trust and connect</string>
+    <string name="hostkey_old_label">Saved key</string>
+    <string name="hostkey_new_label">Key the server sent</string>
+    <string name="hostkey_replace_confirm">Tap again to replace</string>
     <string name="ch_session">Keep connected</string>
     <string name="ch_session_desc">Shown while SSH sessions are open</string>
     <string name="ch_agent">Claude / terminal alerts</string>
@@ -150,6 +155,8 @@
     <string name="key_generate">Generate key</string>
     <string name="key_from_file">File</string>
     <string name="key_paste">Paste</string>
+    <string name="paste_multi_title">Paste several lines?</string>
+    <string name="paste_multi_text">The program on screen doesn\'t use bracketed paste, so each line runs as a command as soon as it is pasted.</string>
     <string name="keys_note">Private keys are encrypted with an Android Keystore (StrongBox) key and stored only on this device. Add the public key to ~/.ssh/authorized_keys on the server.</string>
     <string name="pubkey_copied">Public key copied</string>
     <string name="pubkey_copy">Copy public key</string>
@@ -191,6 +198,8 @@
     <string name="ts_starting">Starting</string>
     <string name="ts_stopped">Stopped</string>
     <string name="ts_error">Error</string>
+    <string name="ts_off">Off</string>
+    <string name="ts_start">Start Tailscale</string>
     <string name="state_connecting">Connecting</string>
     <string name="state_closed">Disconnected</string>
     <string name="edit">Edit</string>

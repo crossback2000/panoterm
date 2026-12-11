@@ -216,9 +216,17 @@ class MainActivity : FragmentActivity() {
                     val isLocked by locked.collectAsState()
                     // With the app lock on, the recents screen must not show a snapshot of the
                     // terminal (it would bypass the lock). Android 13+; screenshots stay allowed.
-                    val lockOn = App.instance.settings.values.collectAsState().value.biometricLock
+                    val settingsNow = App.instance.settings.values.collectAsState().value
+                    val lockOn = settingsNow.biometricLock
+                    // "Protect screen" blocks screenshots, recordings and the recents preview. On
+                    // Android 12 the app lock needs it too, for the recents preview alone.
+                    val secure = settingsNow.secureScreen || (lockOn && android.os.Build.VERSION.SDK_INT < 33)
                     LaunchedEffect(lockOn) {
                         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn)
+                    }
+                    LaunchedEffect(secure) {
+                        if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     if (isLocked) LockScreen { authenticate() } else AppRoot(this@MainActivity)
                 }
@@ -270,10 +278,12 @@ class MainActivity : FragmentActivity() {
     }
     private fun handleIntent(i: Intent?) {
         val app = App.instance
-        i?.getStringExtra(Notifier.EXTRA_SESSION)?.let { id ->
+        // Only PanoTerm's own shortcuts and notifications may open a session or connect.
+        if (i == null || !IntentToken.valid(this, i)) return
+        i.getStringExtra(Notifier.EXTRA_SESSION)?.let { id ->
             if (app.sessions.get(id) != null) navRequest.value = Screen.Terminal(id)
         }
-        i?.getStringExtra(Notifier.EXTRA_HOST)?.let { id ->
+        i.getStringExtra(Notifier.EXTRA_HOST)?.let { id ->
             val h = app.hosts.get(id) ?: return@let
             if (h.hasAuth) connectHost(h)
             else navRequest.value = Screen.EditHost(h.id)

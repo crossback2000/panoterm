@@ -15,9 +15,17 @@ import dev.panoterm.App
 import dev.panoterm.Notifier
 import dev.panoterm.data.Host
 import dev.panoterm.data.KnownHosts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -30,6 +38,8 @@ data class HostKeyPrompt(
     val keyType: String,
     val fingerprint: String,
     val changed: Boolean,
+    /** Fingerprint of the key saved before, shown next to the new one when [changed]. */
+    val oldFingerprint: String? = null,
     val result: CompletableFuture<Boolean> = CompletableFuture(),
 )
 
@@ -159,7 +169,7 @@ class TermSession(
         onClipboard = { text ->
             if (app.settings.current.remoteClipboard) main.post {
                 app.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("remote", text))
+                    .setPrimaryClip(sensitiveClip("remote", text))
                 // Android 13+ shows its own "copied" confirmation; earlier versions show nothing.
                 if (android.os.Build.VERSION.SDK_INT < 33) {
                     android.widget.Toast.makeText(app, str(R.string.clipboard_from_server), android.widget.Toast.LENGTH_SHORT).show()
@@ -318,8 +328,17 @@ class TermSession(
                 } else if (!key.hardware) {
                     pem = app.keys.privateKey(key.id)
                 }
+                val address = h.address.trim()
+                val known = app.knownHosts.entry(KnownHosts.hostPort(address, h.port))?.first
+                // Direct connections: Android resolves the name, so its DNS settings (Private DNS)
+                // apply. If it can't, the Go core still tries on its own, as before.
+                val dialAddrs = if (h.useTailnet || isIpLiteral(address)) "" else runCatching {
+                    java.net.InetAddress.getAllByName(address).joinToString(",") { it.hostAddress ?: "" }
+                }.getOrDefault("")
                 val opts = ConnectOptions().apply {
-                    setHost(h.address.trim())
+                    setHost(address)
+                    setKnownKeyType(known ?: "")
+                    setDialAddrs(dialAddrs)
                     setPort(h.port.toLong())
                     setUser(h.user.trim())
                     if (pem != null) setPrivateKey(pem)
@@ -372,10 +391,27 @@ class TermSession(
         main.post { tick() }
     }
 
-    /** Network came back: retry right away instead of waiting for the backoff. */
+    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * The phone's network changed. A closed session retries right away instead of waiting for
+     * the backoff. A connected one is checked with a quick keepalive: a connection that went
+     * down with the old network is then dropped and reconnected within seconds, not after the
+     * regular keepalive gives up (~45-60s).
+     */
     fun onNetworkAvailable() {
-        if (_state.value == State.CLOSED && wantConnected && host.autoReconnect) {
-            main.post { connect() }
+        when (_state.value) {
+            State.CLOSED -> if (wantConnected && host.autoReconnect) main.post { connect() }
+            State.CONNECTED -> {
+                val s = go ?: return
+                if (!probing.compareAndSet(false, true)) return
+                // The tailnet re-finds its path after a change, so it gets longer to answer.
+                val timeoutMs = if (host.useTailnet) 10_000L else 5_000L
+                thread(name = "ssh-probe") {
+                    try { s.probe(timeoutMs) } catch (_: Exception) {} finally { probing.set(false) }
+                }
+            }
+            else -> {}
         }
     }
 
@@ -413,14 +449,13 @@ class TermSession(
     private fun waitForTailscale() {
         if (app.tailscale.isRunning) return
         note(str(R.string.note_ts_waiting))
-        val deadline = System.currentTimeMillis() + 30_000
-        while (!app.tailscale.isRunning) {
-            if (System.currentTimeMillis() > deadline) {
-                throw IllegalStateException(str(R.string.err_ts_state, app.tailscale.state.value))
-            }
-            Thread.sleep(300)
+        if (!app.tailscale.awaitRunning(30_000)) {
+            throw IllegalStateException(str(R.string.err_ts_state, app.tailscale.state.value))
         }
     }
+
+    private fun isIpLiteral(a: String): Boolean =
+        a.contains(':') || a.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))
 
     private fun startupCommand(h: Host): String {
         oneShotCommand?.let { oneShotCommand = null; return it }
@@ -442,6 +477,22 @@ class TermSession(
             val t = text.replace("\r\n", "\r").replace('\n', '\r')
             return t.filter { c -> c == '\t' || c == '\r' || !(c < ' ' || c == '\u007f' || c in '\u0080'..'\u009f') }
         }
+
+        /**
+         * A clip marked sensitive: Android 13+ then hides its text in the "copied" preview and
+         * keyboards' clipboard suggestions. Terminal text often holds tokens and passwords.
+         * (The key is ClipDescription.EXTRA_IS_SENSITIVE, API 33; older versions ignore it.)
+         */
+        fun sensitiveClip(label: String, text: String): ClipData = ClipData.newPlainText(label, text).apply {
+            description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        }
+
+        /**
+         * Whether pasting [text] would run lines on its own: it has a line break before its
+         * last line and the program has not turned on bracketed paste.
+         */
+        fun runsLines(text: String, bracketed: Boolean): Boolean =
+            !bracketed && sanitizePaste(text).trimEnd('\r').contains('\r')
 
         /** Start of [writeFile]'s error when the file changed on the server (core.ConflictPrefix). */
         const val CONFLICT = "conflict:"
@@ -549,7 +600,9 @@ class TermSession(
         override fun verify(hostPort: String, keyType: String, fingerprint: String, keyBase64: String): Boolean {
             val st = app.knownHosts.check(hostPort, keyType, keyBase64)
             if (st == KnownHosts.Result.MATCH) return true
-            val p = HostKeyPrompt(hostPort, keyType, fingerprint, changed = st == KnownHosts.Result.CHANGED)
+            val changed = st == KnownHosts.Result.CHANGED
+            val old = if (changed) app.knownHosts.entry(hostPort)?.let { (t, k) -> KnownHosts.fingerprint(k)?.let { "$t $it" } } else null
+            val p = HostKeyPrompt(hostPort, keyType, fingerprint, changed = changed, oldFingerprint = old)
             Prompts.hostKey.value = p
             val ok = try {
                 p.result.get(140, TimeUnit.SECONDS)
@@ -757,7 +810,8 @@ class TermSession(
 
     /** Poller thread. */
     private fun pollTmux(name: String) {
-        val out = execQuiet(TmuxStatus.pollCommand(name), 4000)
+        val known = _windows.value.filter { it.sum.isNotEmpty() }.associate { it.index to it.sum }
+        val out = execQuiet(TmuxStatus.pollCommand(name, known), 4000)
         if (out == null) {
             // Keep the last picture through a hiccup, drop it when the server stops answering.
             if (++pollFailures >= 3) _windows.value = emptyList()
@@ -809,9 +863,24 @@ class TermSession(
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SessionManager(private val app: App) {
     private val _sessions = MutableStateFlow<List<TermSession>>(emptyList())
     val sessions: StateFlow<List<TermSession>> = _sessions
+
+    init {
+        // The foreground service follows the tabs; its wake lock only the sessions that still need
+        // the network (connected, connecting or about to reconnect), so tabs left closed in the
+        // background no longer keep the CPU awake.
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            _sessions.flatMapLatest { list ->
+                if (list.isEmpty()) flowOf(0 to false)
+                else combine(list.map { s -> combine(s.state, s.reconnectIn) { st, r -> st != TermSession.State.CLOSED || r != null } }) { live ->
+                    list.size to live.any { it }
+                }
+            }.distinctUntilChanged().collect { (tabs, live) -> SessionService.update(app, tabs, live) }
+        }
+    }
 
     fun get(id: String): TermSession? = _sessions.value.firstOrNull { it.id == id }
 
@@ -825,7 +894,6 @@ class SessionManager(private val app: App) {
         }
         val s = TermSession(host, app)
         _sessions.value = _sessions.value + s
-        SessionService.update(app, _sessions.value.size)
         return s
     }
 
@@ -834,7 +902,6 @@ class SessionManager(private val app: App) {
     fun openExtra(host: Host, command: String, label: String): TermSession {
         val s = TermSession(host, app, command, label)
         _sessions.value = _sessions.value + s
-        SessionService.update(app, _sessions.value.size)
         return s
     }
 
@@ -848,7 +915,6 @@ class SessionManager(private val app: App) {
         app.mainExecutor.execute { terminals.remove(s.id)?.destroy() }
         s.disconnect()
         _sessions.value = _sessions.value.filterNot { it.id == s.id }
-        SessionService.update(app, _sessions.value.size)
     }
 
     fun next(after: TermSession, delta: Int): TermSession? {

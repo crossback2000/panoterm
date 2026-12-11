@@ -41,7 +41,7 @@ object Notifier {
     fun openSessionIntent(ctx: Context, sessionId: String?): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (sessionId != null) i.putExtra(EXTRA_SESSION, sessionId)
+        if (sessionId != null) IntentToken.add(ctx, i.putExtra(EXTRA_SESSION, sessionId))
         return PendingIntent.getActivity(
             ctx, sessionId?.hashCode() ?: 0, i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

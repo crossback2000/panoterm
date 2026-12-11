@@ -9,6 +9,8 @@
     <string name="settings_bio_unavailable">이 기기에서 사용할 수 없음</string>
     <string name="settings_bio_connect">접속할 때 생체인증</string>
     <string name="settings_bio_connect_sub">새 SSH 세션을 열 때마다 지문/얼굴 확인 (키 사용 보호)</string>
+    <string name="settings_secure_screen">화면 보호</string>
+    <string name="settings_secure_screen_sub">스크린샷, 화면 녹화, 최근 앱 미리보기를 막습니다</string>
     <string name="settings_backup">백업</string>
     <string name="settings_backup_desc">호스트(저장한 비밀번호 포함), SSH 키, 서버 지문, 명령 목록을 암호로 잠근 파일 하나로 저장합니다. 폰을 바꿀 때 쓰세요. 하드웨어(StrongBox) 키는 칩 밖으로 나올 수 없어서 빠집니다.</string>
     <string name="settings_export">내보내기</string>
@@ -74,6 +76,9 @@
     <string name="hostkey_verify_hint">서버에서 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 결과와 같은지 확인하세요.</string>
     <string name="hostkey_replace">교체하고 연결</string>
     <string name="hostkey_trust">신뢰하고 연결</string>
+    <string name="hostkey_old_label">저장된 키</string>
+    <string name="hostkey_new_label">서버가 보낸 키</string>
+    <string name="hostkey_replace_confirm">한 번 더 누르면 교체</string>
     <string name="ch_session">연결 유지</string>
     <string name="ch_session_desc">SSH 세션이 열려 있는 동안 표시됩니다</string>
     <string name="ch_agent">Claude / 터미널 알림</string>
@@ -149,6 +154,8 @@
     <string name="key_generate">키 만들기</string>
     <string name="key_from_file">파일</string>
     <string name="key_paste">붙여넣기</string>
+    <string name="paste_multi_title">여러 줄을 붙여넣을까요?</string>
+    <string name="paste_multi_text">지금 화면의 프로그램이 브래킷 붙여넣기를 쓰지 않아서, 줄마다 붙여넣는 즉시 명령으로 실행됩니다.</string>
     <string name="keys_note">개인키는 Android Keystore(StrongBox) 키로 암호화되어 이 기기에만 저장됩니다. 공개키를 서버의 ~/.ssh/authorized_keys 에 추가하세요.</string>
     <string name="pubkey_copied">공개키를 복사했습니다</string>
     <string name="pubkey_copy">공개키 복사</string>
@@ -190,6 +197,8 @@
     <string name="ts_starting">시작 중</string>
     <string name="ts_stopped">중지됨</string>
     <string name="ts_error">오류</string>
+    <string name="ts_off">꺼짐</string>
+    <string name="ts_start">Tailscale 시작</string>
     <string name="state_connecting">연결 중</string>
     <string name="state_closed">끊김</string>
     <string name="edit">편집</string>

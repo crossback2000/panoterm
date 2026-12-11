@@ -2,7 +2,6 @@ package dev.panoterm.ui
 
 import androidx.compose.ui.res.stringResource
 import dev.panoterm.R
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Handler
@@ -112,6 +111,7 @@ fun TerminalScreen(
     var prompt by remember { mutableStateOf<ApprovalPrompt?>(null) }
     var portsOpen by remember { mutableStateOf(false) }
     var confirmUrl by remember { mutableStateOf<String?>(null) }
+    var pendingPaste by remember { mutableStateOf<String?>(null) }
     var sessionMenu by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
@@ -162,16 +162,26 @@ fun TerminalScreen(
     }
 
 
+    /**
+     * Pastes [text], but asks first when it has several lines and the program isn't in bracketed
+     * paste mode: then every line runs as a command the moment it arrives, which a copied
+     * snippet (or a clipboard another app or a server filled) may not be meant to do.
+     */
+    fun guardedPaste(text: String) {
+        if (TermSession.runsLines(text, session.bracketedPaste)) pendingPaste = text
+        else { input.settle(); session.paste(text) }
+    }
+
     fun paste() {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-        if (!text.isNullOrEmpty()) { input.settle(); session.paste(text) }
+        if (!text.isNullOrEmpty()) guardedPaste(text)
     }
 
     fun copySelection() {
         termView.selectionText { t ->
             if (t.isNotBlank()) {
-                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", t.trimEnd()))
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(TermSession.sensitiveClip("terminal", t.trimEnd()))
                 Toast.makeText(ctx, res.getString(R.string.copied), Toast.LENGTH_SHORT).show()
             }
         }
@@ -248,8 +258,7 @@ fun TerminalScreen(
                 if (ext != null) "file.$ext" else "file"
             }
         } else if (!inc.text.isNullOrEmpty()) {
-            input.settle()
-            session.paste(inc.text)
+            guardedPaste(inc.text)
         }
     }
 
@@ -301,7 +310,7 @@ fun TerminalScreen(
         input.onShortcut = ::shortcut
         // Drawn at the cursor by the page itself: no bar, nothing moves while typing Korean.
         input.onComposing = { terminal.view.setComposition(it) }
-        input.onPaste = { session.paste(it) }
+        input.onPaste = { guardedPaste(it) }
         input.onPasteRequest = { paste() }
         input.onStickyChanged = { c, a -> ctrlOn = c; altOn = a }
         input.onHangulChanged = { hangulOn = it }
@@ -585,6 +594,28 @@ fun TerminalScreen(
     }
 
     if (portsOpen) PortsDialog(session) { portsOpen = false }
+    pendingPaste?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingPaste = null },
+            title = { Text(stringResource(R.string.paste_multi_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.paste_multi_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text.trimEnd(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        maxLines = 8,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { pendingPaste = null; input.settle(); session.paste(text) }) { Text(stringResource(R.string.key_paste)) } },
+            dismissButton = { TextButton(onClick = { pendingPaste = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     confirmUrl?.let { url ->
         val uri = url.toUri()
         androidx.compose.material3.AlertDialog(

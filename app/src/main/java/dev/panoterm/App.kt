@@ -46,7 +46,10 @@ class App : Application() {
         sessions = SessionManager(this)
         tailscale.onNetworkAvailable = { sessions.onNetworkAvailable() }
         hosts.onChanged = { sessions.onHostChanged(it) }
-        tailscale.start()
+        tailscale.init()
+        // The node starts when it is needed: now if Tailscale is set up or a host uses it, else
+        // when the user turns it on or a tailnet host connects (TermSession.waitForTailscale).
+        if (tailscale.wasUsed || hosts.hosts.value.any { it.useTailnet }) tailscale.start()
 
 
         // A downloaded update waits until the last SSH session is closed.

@@ -71,11 +71,17 @@ data class TmuxWindow(
     val state: AgentState,
     /** Hash of the visible pane text: a change between polls = something is running. */
     val hash: Int,
+    /** The server's checksum of the pane, sent back with the next poll ("" = none). */
+    val sum: String = "",
+    /** [state] for when the pane stays as it is (nothing changing on it). */
+    val restState: AgentState = AgentState.IDLE,
 )
 
 object TmuxStatus {
     private const val RS = '\u001e'
     private const val US = '\u001f'
+    /** Line sent instead of the pane tail when its checksum matches the one the app sent. */
+    private const val GS = "\u001d"
     /** Script lines that set T to the tmux binary (empty when there is none). No single quotes. */
     const val FIND_TMUX = "T=\n" +
         "for t in tmux /opt/homebrew/bin/tmux /usr/local/bin/tmux /home/linuxbrew/.linuxbrew/bin/tmux " +
@@ -91,23 +97,30 @@ object TmuxStatus {
      * pane>", then only the last [TAIL_LINES] pane lines (prompt and status detection look at the
      * bottom; the checksum still catches a change anywhere). This runs every 2–5 s over mobile
      * data, so the full panes of every window would add up to many MB per hour.
+     * [known] (window index to the checksum from the last poll) skips the tail of windows whose
+     * pane has not changed since: the server then sends a lone GS line, and the app keeps what it
+     * concluded from that pane before. With Claude idle in most windows this is most of the data.
      * Prints nothing when tmux or the session is missing.
      * -u: without a UTF-8 locale (Tailscale SSH and some sshd setups pass no LANG to commands)
      * tmux writes format output with every tab and non-ASCII character replaced by "_", and
      * the tab-separated header could not be read at all.
      * Same quoting rules as [TermSession.tmuxCommand] (no single quotes inside).
      */
-    fun pollCommand(name: String): String {
+    fun pollCommand(name: String, known: Map<Int, String> = emptyMap()): String {
         val n = name.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        // cksum prints "<crc> <length>": only digits and a space, so nothing here can break the quoting.
+        val k = known.entries.filter { it.value.matches(Regex("[0-9]+ [0-9]+")) }.joinToString(",") { "${it.key}:${it.value}" }
         val script = listOf(
             FIND_TMUX,
             "[ -n \"\$T\" ] || exit 0",
+            "K=\",$k,\"",
             "\"\$T\" -u list-windows -t \"=$n\" -F \"#{window_index}\t#{window_active}\t#{pane_current_command}\t#{window_name}\" 2>/dev/null |",
             "while IFS=\"\t\" read -r i a c w; do",
             "p=\$(\"\$T\" capture-pane -p -J -t \"=$n:\$i\" 2>/dev/null)",
             "printf \"\\036W\\t%s\\t%s\\t%s\\t%s\\n\" \"\$i\" \"\$a\" \"\$c\" \"\$w\"",
-            "printf \"\\037%s\\n\" \"\$(printf %s \"\$p\" | cksum)\"",
-            "printf \"%s\\n\" \"\$p\" | tail -n $TAIL_LINES",
+            "s=\$(printf %s \"\$p\" | cksum)",
+            "printf \"\\037%s\\n\" \"\$s\"",
+            "case \"\$K\" in *\",\$i:\$s,\"*) printf \"\\035\\n\" ;; *) printf \"%s\\n\" \"\$p\" | tail -n $TAIL_LINES ;; esac",
             "done",
         )
         return "sh -c '${script.joinToString("\n")}'"
@@ -136,16 +149,30 @@ object TmuxStatus {
             // Checksum of the whole pane from the server (older scripts: hash the text here).
             val sum = lines.firstOrNull()?.takeIf { it.startsWith(US) }
             if (sum != null) lines = lines.drop(1)
-            val text = lines.dropLastWhile { it.isBlank() }
-            val hash = sum?.hashCode() ?: text.joinToString("\n").hashCode()
-            val prev = previous[index]?.hash
+            val old = previous[index]
+            val state: AgentState
+            val rest: AgentState
+            val hash: Int
+            if (lines.firstOrNull() == GS) {
+                // The server skipped the pane: it is the same as at the last poll.
+                rest = old?.restState ?: AgentState.IDLE
+                state = rest
+                hash = sum?.hashCode() ?: old?.hash ?: 0
+            } else {
+                val text = lines.dropLastWhile { it.isBlank() }
+                hash = sum?.hashCode() ?: text.joinToString("\n").hashCode()
+                rest = classify(text, changed = false)
+                state = classify(text, changed = old != null && old.hash != hash)
+            }
             result += TmuxWindow(
                 index = index,
                 active = head.getOrNull(1)?.trim() == "1",
                 command = head.getOrNull(2)?.trim().orEmpty(),
                 name = head.getOrNull(3)?.trim().orEmpty(),
-                state = classify(text, changed = prev != null && prev != hash),
+                state = state,
                 hash = hash,
+                sum = sum?.removePrefix(US.toString())?.trim().orEmpty(),
+                restState = rest,
             )
         }
         return result
