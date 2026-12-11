@@ -11,12 +11,5 @@
 -keep class * implements core.StatusListener { *; }
 -keep class * implements core.HardwareSigner { *; }
 
-# The terminal page calls the WebView bridge (TerminalWebView.Bridge) by method name.
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
-# WebView checks the annotation at runtime.
--keepattributes *Annotation*
-
 # Readable stack traces in crash reports.
 -keepattributes SourceFile,LineNumberTable

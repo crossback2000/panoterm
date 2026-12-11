@@ -133,6 +133,7 @@ fun HostListScreen(
         onTsLogin = { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
         onTsRefresh = { app.tailscale.refreshPeers() },
         onTsLogout = { app.tailscale.logout() },
+        onTsStart = { app.tailscale.start() },
     )
 }
 
@@ -154,6 +155,7 @@ fun HostListContent(
     onTsLogin: (String) -> Unit,
     onTsRefresh: () -> Unit,
     onTsLogout: () -> Unit,
+    onTsStart: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     // Expanded at the top of the list; while scrolled it folds to its icon and covers less.
@@ -181,7 +183,7 @@ fun HostListContent(
         ) {
             item { Header(hosts.size, sessions.size, onKeys, onSettings) }
             if (updateCard != null) item { updateCard() }
-            item { TailscaleCard(tsState, authUrl, tsError, onTsLogin, onTsRefresh, onTsLogout) }
+            item { TailscaleCard(tsState, authUrl, tsError, onTsLogin, onTsRefresh, onTsLogout, onTsStart) }
 
             if (sessions.isNotEmpty()) {
                 item(key = "h-sessions") { SectionHeader(stringResource(R.string.hosts_open_sessions), Modifier.animateItem()) }
@@ -300,6 +302,7 @@ private fun TailscaleCard(
     onLogin: (String) -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
+    onStart: () -> Unit,
 ) {
     val running = state == "Running"
     val color = when (state) {
@@ -329,6 +332,9 @@ private fun TailscaleCard(
                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = stringResource(R.string.logout), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            if (state == "Off") {
+                Button(onClick = onStart, modifier = Modifier.padding(start = 54.dp, top = 8.dp, end = 12.dp)) { Text(stringResource(R.string.ts_start)) }
             }
             if (authUrl != null) {
                 Button(onClick = { onLogin(authUrl) }, modifier = Modifier.padding(start = 54.dp, top = 8.dp, end = 12.dp)) { Text(stringResource(R.string.ts_login)) }
@@ -375,6 +381,7 @@ private fun stateLabel(s: String) = when (s) {
     "Starting" -> stringResource(R.string.ts_starting)
     "Stopped" -> stringResource(R.string.ts_stopped)
     "Error" -> stringResource(R.string.ts_error)
+    "Off" -> stringResource(R.string.ts_off)
     else -> s
 }
 

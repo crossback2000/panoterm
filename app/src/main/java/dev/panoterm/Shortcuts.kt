@@ -13,10 +13,13 @@ object Shortcuts {
     private fun id(hostId: String) = "host-$hostId"
 
     private fun info(ctx: Context, h: Host, rank: Int = 0): ShortcutInfo {
-        val intent = Intent(ctx, MainActivity::class.java)
-            .setAction(Intent.ACTION_VIEW)
-            .putExtra(Notifier.EXTRA_HOST, h.id)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent = IntentToken.add(
+            ctx,
+            Intent(ctx, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .putExtra(Notifier.EXTRA_HOST, h.id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
         return ShortcutInfo.Builder(ctx, id(h.id))
             .setShortLabel(h.title.take(24))
             .setLongLabel("${h.user}@${h.address}".take(40))
@@ -26,11 +29,19 @@ object Shortcuts {
             .build()
     }
 
-    /** Publishes the first few hosts as dynamic shortcuts. */
+    /**
+     * Publishes the first few hosts as dynamic shortcuts, and brings pinned ones up to date
+     * (title, and the token older versions' shortcuts don't carry yet).
+     */
     fun refresh(ctx: Context, hosts: List<Host>) {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
         val max = sm.maxShortcutCountPerActivity.coerceAtMost(4)
         runCatching { sm.dynamicShortcuts = hosts.take(max).mapIndexed { i, h -> info(ctx, h, i) } }
+        runCatching {
+            val byId = hosts.associateBy { id(it.id) }
+            val pinned = sm.pinnedShortcuts.mapNotNull { s -> byId[s.id]?.let { info(ctx, it) } }
+            if (pinned.isNotEmpty()) sm.updateShortcuts(pinned)
+        }
     }
 
     /**

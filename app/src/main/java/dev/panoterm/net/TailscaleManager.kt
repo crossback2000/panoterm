@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.net.NetworkInterface
@@ -53,22 +54,49 @@ class TailscaleManager(private val ctx: Context) {
         }
     }
 
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * At app start: watches the network (sessions reconnect on changes) without starting the
+     * node. Loading the Go core and reading the interfaces happen off the main thread.
+     */
+    fun init() {
+        scope.launch {
+            Core.setDebugLogs(dev.panoterm.BuildConfig.DEBUG)
+            pushNetworkInfo()
+            registerNetworkCallback()
+        }
+    }
+
+    /** Tailscale was set up on this phone before (the node keeps its state there). */
+    val wasUsed: Boolean get() = java.io.File(ctx.filesDir, "tsnet").exists()
+
+    /** Starts the node; does nothing when it is already starting or running. Any thread. */
     fun start() {
-        if (node != null) return
-        Core.setDebugLogs(dev.panoterm.BuildConfig.DEBUG)
-        pushNetworkInfo()
-        registerNetworkCallback()
+        if (!started.compareAndSet(false, true)) return
         _state.value = "Starting"
         scope.launch {
+            // init() may still be running; make sure Go has the network before it dials.
+            Core.setDebugLogs(dev.panoterm.BuildConfig.DEBUG)
+            pushNetworkInfo()
             try {
                 val n = Core.newNode(ctx.filesDir.absolutePath, hostname())
                 node = n
                 n.start("", listener)
             } catch (e: Exception) {
                 node = null
+                started.set(false)
                 _state.value = "Error"
                 _lastLog.value = e.message ?: e.toString()
             }
+        }
+    }
+
+    /** Waits up to [timeoutMs] for the node to run, starting it if needed. Blocking; not on the main thread. */
+    fun awaitRunning(timeoutMs: Long): Boolean {
+        start()
+        return kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { _state.first { it == "Running" } } != null
         }
     }
 
@@ -158,9 +186,12 @@ class TailscaleManager(private val ctx: Context) {
         Core.setDefaultRouteInterface(active?.interfaceName ?: "")
         val dns = active?.dnsServers?.mapNotNull { it.hostAddress?.substringBefore('%') }.orEmpty()
         Core.setDNSServers(dns.joinToString(","))
+        // With Private DNS on, lookups never fall back to public resolvers in plain text.
+        Core.setPublicDNSFallback(active?.isPrivateDnsActive != true)
     }
 
 
+    @Synchronized
     private fun registerNetworkCallback() {
         if (callbackRegistered) return
         callbackRegistered = true

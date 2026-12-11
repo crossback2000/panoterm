@@ -27,6 +27,8 @@ class Settings(ctx: Context) {
         val biometricLock: Boolean = false,
         /** Ask for biometrics before opening a new SSH session (using a key). */
         val keyAuth: Boolean = false,
+        /** Block screenshots, screen recording and the recents preview of the app (FLAG_SECURE). */
+        val secureScreen: Boolean = false,
         val capsAsCtrl: Boolean = false,
         val volumeAsCtrl: Boolean = false,
         /**
@@ -70,6 +72,7 @@ class Settings(ctx: Context) {
     private fun load() = Values(
         theme = runCatching { ThemeMode.valueOf(prefs.getString("theme", null) ?: "") }.getOrDefault(ThemeMode.DARK),
         biometricLock = prefs.getBoolean("biometricLock", false),
+        secureScreen = prefs.getBoolean("secureScreen", false),
         keyAuth = prefs.getBoolean("keyAuth", false),
         capsAsCtrl = prefs.getBoolean("capsAsCtrl", false),
         volumeAsCtrl = prefs.getBoolean("volumeAsCtrl", false),
@@ -116,6 +119,7 @@ class Settings(ctx: Context) {
         prefs.edit {
             putString("theme", v.theme.name)
             putBoolean("biometricLock", v.biometricLock)
+            putBoolean("secureScreen", v.secureScreen)
             putBoolean("keyAuth", v.keyAuth)
             putBoolean("capsAsCtrl", v.capsAsCtrl)
             putBoolean("volumeAsCtrl", v.volumeAsCtrl)

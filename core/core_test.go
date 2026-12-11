@@ -6,6 +6,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -805,5 +806,122 @@ func TestUploadName(t *testing.T) {
 	got := uploadName(long)
 	if len(got) > uploadNameMax || !strings.HasSuffix(got, ".gz") || !utf8.ValidString(got) {
 		t.Errorf("long name -> %q (%d bytes)", got, len(got))
+	}
+}
+
+// After a network change the app probes the connection: a server that answers keeps the
+// session, one that does not is dropped at once with its own reason.
+func TestProbe(t *testing.T) {
+	kp, _ := GenerateEd25519("t")
+	ts := startServer(t, pub(t, kp))
+	c := newCollector()
+	s, err := connect(t, ts, kp, &verifier{accept: true}, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !s.Probe(2000) {
+		t.Fatal("probe failed on a live connection")
+	}
+	ts.globalDelay.Store(-1)
+	start := time.Now()
+	if s.Probe(200) {
+		t.Fatal("probe passed without a reply")
+	}
+	if el := time.Since(start); el > time.Second {
+		t.Fatalf("probe took %v", el)
+	}
+	select {
+	case r := <-c.closed:
+		if r != "connection lost (network changed)" {
+			t.Fatalf("reason %q", r)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("session not closed after a failed probe")
+	}
+	if s.Probe(200) {
+		t.Fatal("probe on a closed session")
+	}
+}
+
+func TestHostKeyAlgorithms(t *testing.T) {
+	if hostKeyAlgorithms("") != nil {
+		t.Fatal("no saved key: library default expected")
+	}
+	a := hostKeyAlgorithms(ssh.KeyAlgoED25519)
+	if len(a) < 2 || a[0] != ssh.KeyAlgoED25519 {
+		t.Fatalf("ed25519 not first: %v", a)
+	}
+	r := hostKeyAlgorithms(ssh.KeyAlgoRSA)
+	if len(r) < 3 || keyTypeOfAlgo(r[0]) != ssh.KeyAlgoRSA || keyTypeOfAlgo(r[1]) != ssh.KeyAlgoRSA || keyTypeOfAlgo(r[2]) != ssh.KeyAlgoRSA {
+		t.Fatalf("rsa algorithms not first: %v", r)
+	}
+	if len(a) != len(r) {
+		t.Fatalf("lists differ in length: %d vs %d", len(a), len(r))
+	}
+}
+
+// A server with an ECDSA and an Ed25519 host key shows the type the app already trusts.
+func TestKnownKeyTypeFirst(t *testing.T) {
+	kp, _ := GenerateEd25519("t")
+	cfg := &ssh.ServerConfig{
+		PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+			if bytes.Equal(k.Marshal(), pub(t, kp).Marshal()) {
+				return nil, nil
+			}
+			return nil, io.EOF
+		},
+	}
+	ek, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	es, err := ssh.NewSignerFromKey(ek)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AddHostKey(es)
+	ts := startServerCfg(t, cfg) // adds the Ed25519 host key
+	h, p := splitHostPort(t, ts.addr)
+	for _, known := range []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256} {
+		v := &verifier{accept: true}
+		s, err := Connect(nil, &ConnectOptions{Host: h, Port: p, User: "me", PrivateKey: kp.PrivatePEM, KnownKeyType: known}, v, newCollector())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		if len(v.calls) != 1 || !strings.HasPrefix(v.calls[0], known+" ") {
+			t.Fatalf("known %s: server showed %v", known, v.calls)
+		}
+	}
+}
+
+// Addresses resolved on the Android side are dialed; the host key stays saved under the name.
+func TestDialAddrs(t *testing.T) {
+	kp, _ := GenerateEd25519("t")
+	ts := startServer(t, pub(t, kp))
+	_, p := splitHostPort(t, ts.addr)
+	var got string
+	v := verifierFunc(func(hostPort string) bool { got = hostPort; return true })
+	s, err := Connect(nil, &ConnectOptions{
+		Host: "myserver.invalid", Port: p, User: "me", PrivateKey: kp.PrivatePEM,
+		DialAddrs: "bogus, 127.0.0.2, 127.0.0.1",
+	}, v, newCollector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if got != net.JoinHostPort("myserver.invalid", fmtInt(p)) {
+		t.Fatalf("host key checked for %q", got)
+	}
+}
+
+type verifierFunc func(hostPort string) bool
+
+func (f verifierFunc) Verify(hostPort, _, _, _ string) bool { return f(hostPort) }
+
+func TestNoPublicDNSFallback(t *testing.T) {
+	SetDNSServers("")
+	SetPublicDNSFallback(false)
+	t.Cleanup(func() { SetPublicDNSFallback(true) })
+	if _, err := dialDNS(context.Background(), "udp", ""); err == nil {
+		t.Fatal("dialed a public resolver with the fallback off")
 	}
 }

@@ -87,6 +87,26 @@ class AgentStatusTest {
         assertEquals(AgentState.WORKING, changed[0].state)
     }
 
+    @Test fun unchangedPaneKeepsItsState() {
+        val first = TmuxStatus.parse("\u001eW\t0\t1\tclaude\tapi\n\u001f111 20\n" + approval.joinToString("\n") + "\n", emptyMap())
+        assertEquals("111 20", first[0].sum)
+        // The server sends only the checksum and GS for a pane that did not change.
+        val again = TmuxStatus.parse("\u001eW\t0\t1\tclaude\tapi\n\u001f111 20\n\u001d\n", first.associateBy { it.index })
+        assertEquals(AgentState.WAITING, again[0].state)
+        assertEquals(first[0].hash, again[0].hash)
+        // A pane that changed, then stayed: WORKING once, then what its text shows.
+        val busy = TmuxStatus.parse("\u001eW\t0\t1\tbash\tapi\n\u001f222 5\n\$ \n", again.associateBy { it.index })
+        assertEquals(AgentState.WORKING, busy[0].state)
+        val still = TmuxStatus.parse("\u001eW\t0\t1\tbash\tapi\n\u001f222 5\n\u001d\n", busy.associateBy { it.index })
+        assertEquals(AgentState.IDLE, still[0].state)
+    }
+
+    @Test fun pollSendsKnownChecksums() {
+        val cmd = TmuxStatus.pollCommand("main", mapOf(0 to "111 20", 1 to "bad'sum"))
+        assertTrue(cmd.contains("K=\",0:111 20,\""))
+        assertFalse(cmd.contains("bad"))
+    }
+
     @Test fun pollSendsOnlyTheTail() {
         val cmd = TmuxStatus.pollCommand("main")
         assertTrue(cmd.contains("| cksum"))

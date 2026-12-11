@@ -42,6 +42,16 @@ type ConnectOptions struct {
 	Rows       int
 	Command    string // empty = login shell
 	Env        string // "KEY=VALUE" lines, sent with SSH setenv (server AcceptEnv permitting)
+
+	// KnownKeyType is the host key type saved for this host ("" = none yet). The server is
+	// asked for that type first, so a server with several host keys keeps showing the one
+	// the user already trusts instead of raising a false "host key changed" warning.
+	KnownKeyType string
+
+	// DialAddrs, when set, are the IP addresses to try in order for a direct (non-tailnet)
+	// connection, resolved by Android so its DNS settings (Private DNS) apply. Host is still
+	// what the host key is saved under. Comma separated.
+	DialAddrs string
 }
 
 type Session struct {
@@ -127,8 +137,9 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 	addr := net.JoinHostPort(o.Host, strconv.Itoa(port))
 
 	cfg := &ssh.ClientConfig{
-		User: o.User,
-		Auth: auth,
+		User:              o.User,
+		Auth:              auth,
+		HostKeyAlgorithms: hostKeyAlgorithms(o.KnownKeyType),
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			if v == nil {
 				return errors.New("no host key verifier")
@@ -149,8 +160,7 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 		}
 		conn, err = n.dial(ctx, addr)
 	} else {
-		var d net.Dialer
-		conn, err = d.DialContext(ctx, "tcp", addr)
+		conn, err = dialDirect(ctx, addr, o.DialAddrs, strconv.Itoa(port))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", addr, err)
@@ -222,6 +232,63 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 	return s, nil
 }
 
+// hostKeyAlgorithms puts the algorithms for the saved key type first and keeps the rest of
+// the default list (insecure ssh-rsa included, as before) after them. nil = library default.
+func hostKeyAlgorithms(known string) []string {
+	if known == "" {
+		return nil
+	}
+	all := append(ssh.SupportedAlgorithms().HostKeys, ssh.InsecureAlgorithms().HostKeys...)
+	var first, rest []string
+	for _, a := range all {
+		if keyTypeOfAlgo(a) == known {
+			first = append(first, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	if len(first) == 0 {
+		return nil
+	}
+	return append(first, rest...)
+}
+
+// keyTypeOfAlgo maps a host key algorithm to the key type it verifies (PublicKey.Type()).
+func keyTypeOfAlgo(a string) string {
+	switch a {
+	case ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512:
+		return ssh.KeyAlgoRSA
+	case ssh.CertAlgoRSASHA256v01, ssh.CertAlgoRSASHA512v01:
+		return ssh.CertAlgoRSAv01
+	}
+	return a
+}
+
+// dialDirect connects over TCP. With addrs (resolved on the Android side) it tries each in
+// turn; without, Go resolves addr itself.
+func dialDirect(ctx context.Context, addr, addrs, port string) (net.Conn, error) {
+	var d net.Dialer
+	var lastErr error
+	for _, ip := range strings.Split(addrs, ",") {
+		ip = strings.TrimSpace(ip)
+		if net.ParseIP(ip) == nil {
+			continue
+		}
+		c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip, port))
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return d.DialContext(ctx, "tcp", addr)
+}
+
 func (s *Session) readLoop(r io.Reader) {
 	buf := make([]byte, 32*1024)
 	for {
@@ -279,6 +346,38 @@ func (s *Session) keepAlive(interval time.Duration, maxMisses int) {
 				replies <- err
 			}()
 		}
+	}
+}
+
+// Probe checks that the connection still answers, after the phone switched networks: a
+// keepalive that gets no reply within timeoutMs closes the session right away (the app then
+// reconnects) instead of waiting ~45-60s for the regular keepalive to give up.
+// Returns true when the server answered. Blocking.
+func (s *Session) Probe(timeoutMs int) bool {
+	select {
+	case <-s.done:
+		return false
+	default:
+	}
+	reply := make(chan error, 1)
+	go func() {
+		_, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil)
+		reply <- err
+	}()
+	t := time.NewTimer(time.Duration(timeoutMs) * time.Millisecond)
+	defer t.Stop()
+	select {
+	case err := <-reply:
+		if err != nil {
+			s.finish("connection lost: " + err.Error())
+			return false
+		}
+		return true
+	case <-t.C:
+		s.finish("connection lost (network changed)")
+		return false
+	case <-s.done:
+		return false
 	}
 }
 

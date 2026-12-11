@@ -17,8 +17,10 @@ on:
         required: false
         default: ''
 
+# Read-only by default. Only the publish job, which runs no build code and sees no signing
+# secret, gets write access (to create the release).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -30,8 +32,11 @@ env:
   EXPECTED_CERT_SHA256: 172cd9981f16a1deb8b52fdd244386385276812a9101cd5b4ad475b083ccacf1
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.ver.outputs.name }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -55,6 +60,9 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             V="${GITHUB_REF_NAME#v}"
+            if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+              echo "::error::tag must look like v1.3.10"; exit 1
+            fi
           elif [ -n "$INPUT_VERSION" ]; then
             # Release candidate: a real version code, so it installs over the current app.
             # Never published (only tags publish); the final X.Y.Z counts as newer than X.Y.Z-rcN.
@@ -107,37 +115,59 @@ jobs:
           echo "PANOTERM_KEYSTORE_PROPS=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
 
       - name: Unit tests + release build
+        env:
+          V_NAME: ${{ steps.ver.outputs.name }}
+          V_CODE: ${{ steps.ver.outputs.code }}
         run: |
           bash ./gradlew --no-daemon testDebugUnitTest assembleRelease \
-            -PvName=${{ steps.ver.outputs.name }} -PvCode=${{ steps.ver.outputs.code }}
+            "-PvName=$V_NAME" "-PvCode=$V_CODE"
 
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/keystore.properties"
 
       - name: Verify signature
+        id: verify
+        env:
+          V_NAME: ${{ steps.ver.outputs.name }}
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" > cert.txt
           grep -q "SHA-256 digest: $EXPECTED_CERT_SHA256" cert.txt \
             || { echo "::error::APK is not signed with the PanoTerm release key"; exit 1; }
-          cp "$APK" "PanoTerm-${{ steps.ver.outputs.name }}.apk"
-          sha256sum "PanoTerm-${{ steps.ver.outputs.name }}.apk"
+          cp "$APK" "PanoTerm-$V_NAME.apk"
+          sha256sum "PanoTerm-$V_NAME.apk"
+          echo "sha256=$(sha256sum "PanoTerm-$V_NAME.apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Keep APK (dry run)
-        if: github.ref_type != 'tag'
+      # Dry runs keep the APK for a week; for a tag it is also how the publish job gets it.
+      - name: Keep APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PanoTerm-${{ steps.ver.outputs.name }}
           path: PanoTerm-*.apk
           retention-days: 7
 
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      actions: read # download the APK the build job uploaded
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Publish GitHub release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          V: ${{ needs.build.outputs.name }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          V="${{ steps.ver.outputs.name }}"
+          gh run download "$GITHUB_RUN_ID" -n "PanoTerm-$V" -D dist
+          mv "dist/PanoTerm-$V.apk" .
+          # The same file the build job verified.
+          echo "$SHA256  PanoTerm-$V.apk" | sha256sum -c -
           NOTES="release-notes/${GITHUB_REF_NAME}.md"
           if [ -f "$NOTES" ]; then
             gh release create "$GITHUB_REF_NAME" "PanoTerm-$V.apk" --title "PanoTerm $V" --notes-file "$NOTES"

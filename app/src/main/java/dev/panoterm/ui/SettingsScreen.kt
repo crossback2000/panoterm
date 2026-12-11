@@ -109,6 +109,9 @@ fun SettingsScreen(
                     stringResource(R.string.settings_bio_connect), stringResource(R.string.settings_bio_connect_sub),
                     v.keyAuth && biometricAvailable, enabled = biometricAvailable,
                 ) { b -> app.settings.update { it.copy(keyAuth = b) } }
+                Toggle(stringResource(R.string.settings_secure_screen), stringResource(R.string.settings_secure_screen_sub), v.secureScreen) { b ->
+                    app.settings.update { it.copy(secureScreen = b) }
+                }
             }
 
             Group(stringResource(R.string.settings_backup), Icons.Rounded.Backup, footer = stringResource(R.string.settings_backup_desc)) {

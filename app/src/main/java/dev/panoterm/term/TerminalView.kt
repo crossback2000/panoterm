@@ -113,8 +113,12 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var baseline = 12f
     private val padX get() = dp(4f)
     private val padY get() = dp(2f)
-    /** Glyphs the font draws exactly one / two cells wide (fallback fonts often don't). */
-    private val glyphFits = HashMap<Int, Boolean>()
+    /**
+     * Glyphs the font draws exactly one / two cells wide (fallback fonts often don't), by
+     * (codepoint shl 2 or width): 0 = not measured yet, [FITS_NO], [FITS_YES]. Primitive keys and
+     * values: this is looked up for every non-ASCII cell of every frame.
+     */
+    private val glyphFits = android.util.SparseIntArray()
 
     // ---------- view state ----------
     private var bottomInset = 0
@@ -193,10 +197,20 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private val processRunnable = Runnable { process() }
 
+    /**
+     * Parse time per frame: half the display's frame time (8 ms at 60 Hz, 4 ms at 120 Hz), so the
+     * frame still has time to draw. A fixed 8 ms took a whole 120 Hz frame and dropped frames
+     * while output streamed in; the total throughput stays the same with more, shorter frames.
+     */
+    private fun frameBudgetMs(): Long {
+        val hz = display?.refreshRate?.takeIf { it >= 30f } ?: 60f
+        return (500f / hz).toLong().coerceIn(MIN_FRAME_BUDGET_MS, FRAME_BUDGET_MS)
+    }
+
     private fun process() {
         scheduled = false
         if (destroyed) return
-        val deadline = SystemClock.uptimeMillis() + if (isAttachedToWindow) FRAME_BUDGET_MS else OFFSCREEN_BUDGET_MS
+        val deadline = SystemClock.uptimeMillis() + if (isAttachedToWindow) frameBudgetMs() else OFFSCREEN_BUDGET_MS
         val ydispBefore = term.buffer.ydisp
         val altBefore = term.isAltBuffer
         var wrote = false
@@ -384,14 +398,54 @@ class TerminalView(ctx: Context) : View(ctx) {
     private val path = Path()
     private val tmpRect = RectF()
 
+    /**
+     * The rows as last drawn. Recorded again only after [invalidate] (new output, scroll,
+     * selection, size...); a cursor blink redraws just the cursor on top of it instead of every
+     * cell of the screen twice a second.
+     */
+    private val rowsNode = android.graphics.RenderNode("terminal-rows")
+    private var rowsDirty = true
+
+    /** Everything that changes what the rows look like goes through here. */
+    override fun invalidate() {
+        rowsDirty = true
+        super.invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val theme = term.theme
-        canvas.drawColor(0xFF000000.toInt() or theme.background)
         val pinchScale = pinch?.let { if (abs(it.s - 1) > 0.08f) it.s else 1f } ?: 1f
-        if (pinchScale != 1f) { canvas.save(); canvas.scale(pinchScale, pinchScale, 0f, 0f) }
-        val buf = term.buffer
         val top = screenTop() - offsetPx
         val left = screenLeft()
+        if (canvas.isHardwareAccelerated && width > 0 && height > 0) {
+            val node = rowsNode
+            if (rowsDirty || !node.hasDisplayList() || node.width != width || node.height != height) {
+                node.setPosition(0, 0, width, height)
+                val rc = node.beginRecording(width, height)
+                try { drawRows(rc, pinchScale, top, left) } finally { node.endRecording() }
+                rowsDirty = false
+            }
+            canvas.drawRenderNode(node)
+        } else {
+            // Software canvas (tests, screenshots): draw everything each time.
+            drawRows(canvas, pinchScale, top, left)
+        }
+        if (pinchScale != 1f) { canvas.save(); canvas.scale(pinchScale, pinchScale, 0f, 0f) }
+        drawCursor(canvas, top, left)
+        drawComposition(canvas, top, left)
+        if (pinchScale != 1f) canvas.restore()
+        drawHandles(canvas)
+        if (caretVisible) {
+            fillPaint.color = HANDLE_COLOR
+            canvas.drawRect(caretX - dp(1f), caretY, caretX + dp(1f), caretY + cellH, fillPaint)
+        }
+    }
+
+    /** Background and every visible row. */
+    private fun drawRows(canvas: Canvas, pinchScale: Float, top: Float, left: Float) {
+        val theme = term.theme
+        canvas.drawColor(0xFF000000.toInt() or theme.background)
+        if (pinchScale != 1f) { canvas.save(); canvas.scale(pinchScale, pinchScale, 0f, 0f) }
+        val buf = term.buffer
         val firstVisibleCol = 0
         val lastVisibleCol = min(term.cols - 1, ceil((width / pinchScale - padX) / cellW).toInt())
         val extra = if (offsetPx != 0f) 1 else 0
@@ -403,14 +457,7 @@ class TerminalView(ctx: Context) : View(ctx) {
             if (rowTop > height || rowTop + cellH < 0) continue
             drawRow(canvas, line, y, rowTop, left, firstVisibleCol, lastVisibleCol)
         }
-        drawCursor(canvas, top, left)
-        drawComposition(canvas, top, left)
         if (pinchScale != 1f) canvas.restore()
-        drawHandles(canvas)
-        if (caretVisible) {
-            fillPaint.color = HANDLE_COLOR
-            canvas.drawRect(caretX - dp(1f), caretY, caretX + dp(1f), caretY + cellH, fillPaint)
-        }
     }
 
     private class CellColors { var fg = 0; var bg = 0; var drawBg = false }
@@ -562,10 +609,12 @@ class TerminalView(ctx: Context) : View(ctx) {
     private fun fits(cp: Int, w: Int): Boolean {
         if (cp in 0x21..0x7E) return true
         val key = (cp shl 2) or w
-        return glyphFits.getOrPut(key) {
-            val s = String(Character.toChars(cp))
-            measurePaint.hasGlyph(s) && abs(measurePaint.measureText(s) - w * cellW) < 0.5f
-        }
+        val known = glyphFits.get(key)
+        if (known != 0) return known == FITS_YES
+        val s = String(Character.toChars(cp))
+        val fit = measurePaint.hasGlyph(s) && abs(measurePaint.measureText(s) - w * cellW) < 0.5f
+        glyphFits.put(key, if (fit) FITS_YES else FITS_NO)
+        return fit
     }
 
     private fun drawGlyph(c: Canvas, s: String, x: Float, baseY: Float, w: Int) {
@@ -669,7 +718,8 @@ class TerminalView(ctx: Context) : View(ctx) {
         }
     }
 
-    private fun invalidateCursor() = invalidate()
+    /** Only the cursor changed: the recorded rows stay as they are. */
+    private fun invalidateCursor() = super.invalidate()
 
     private fun restartBlink() {
         main.removeCallbacks(blink)
@@ -1513,6 +1563,8 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        rowsNode.discardDisplayList()
+        rowsDirty = true
         magnifier?.dismiss(); magnifier = null
         main.removeCallbacks(blink)
         stopFling()
@@ -1575,6 +1627,9 @@ class TerminalView(ctx: Context) : View(ctx) {
         private const val SYNC_TIMEOUT_MS = 1000L
         private const val READY_FALLBACK_MS = 500L
         private const val FRAME_BUDGET_MS = 8L
+        private const val MIN_FRAME_BUDGET_MS = 4L
+        private const val FITS_NO = 1
+        private const val FITS_YES = 2
         private const val OFFSCREEN_BUDGET_MS = 12L
         private const val PARSE_CHUNK = 16384
         private const val EDGE_DP = 28f

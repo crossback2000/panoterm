@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -106,11 +107,27 @@ func SetDNSServers(csv string) {
 	envMu.Unlock()
 }
 
+// SetPublicDNSFallback says whether lookups may fall back to public resolvers (1.1.1.1,
+// 8.8.8.8) while the system's DNS servers are unknown. The app turns it off while Android's
+// Private DNS is on: the user chose who sees their lookups, so none go out in plain text to
+// a third party.
+func SetPublicDNSFallback(allowed bool) {
+	envMu.Lock()
+	publicDNSFallback = allowed
+	envMu.Unlock()
+}
+
+var publicDNSFallback = true
+
 func dialDNS(ctx context.Context, network, _ string) (net.Conn, error) {
 	envMu.Lock()
 	servers := append([]string(nil), dnsServers...)
+	fallback := publicDNSFallback
 	envMu.Unlock()
 	if len(servers) == 0 {
+		if !fallback {
+			return nil, errors.New("no DNS servers known yet")
+		}
 		servers = []string{"1.1.1.1", "8.8.8.8"}
 	}
 	var d net.Dialer

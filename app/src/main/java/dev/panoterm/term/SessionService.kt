@@ -53,20 +53,39 @@ class SessionService : Service() {
             this, Notifier.ID_SERVICE, n,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
-        if (wakeLock == null) {
-            // Partial wake lock: keeps the CPU running for SSH keepalives while the screen is off.
-            wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PanoTerm:ssh")
-                .apply { setReferenceCounted(false) }
-            renew.run()
-        }
+        running = java.lang.ref.WeakReference(this)
+        applyWakeLock()
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
+    /**
+     * Holds the partial wake lock only while a session is connected, connecting or waiting to
+     * reconnect. Tabs whose connection is closed for good keep the service (and their scrollback)
+     * but no longer keep the CPU awake: there is nothing to keep alive.
+     */
+    private fun applyWakeLock() {
+        if (live) {
+            if (wakeLock == null) {
+                // Partial wake lock: keeps the CPU running for SSH keepalives while the screen is off.
+                wakeLock = getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PanoTerm:ssh")
+                    .apply { setReferenceCounted(false) }
+                renew.run()
+            }
+        } else {
+            releaseWakeLock()
+        }
+    }
+
+    private fun releaseWakeLock() {
         main.removeCallbacks(renew)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+    }
+
+    override fun onDestroy() {
+        if (running?.get() === this) running = null
+        releaseWakeLock()
         super.onDestroy()
     }
 
@@ -75,14 +94,34 @@ class SessionService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1000L
         private const val WAKE_LOCK_RENEW_MS = 60 * 60 * 1000L
 
-        fun update(ctx: Context, openSessions: Int) {
+        /** The running service, if any. Main thread only. */
+        private var running: java.lang.ref.WeakReference<SessionService>? = null
+        /** Some session needs the CPU awake (see [applyWakeLock]). Main thread only. */
+        private var live = false
+        private var shownCount = -1
+
+        /**
+         * Main thread. [openSessions] is the number of tabs (shown in the notification), [anyLive]
+         * whether one of them is connected, connecting or about to reconnect.
+         */
+        fun update(ctx: Context, openSessions: Int, anyLive: Boolean) {
+            live = anyLive
             val i = Intent(ctx, SessionService::class.java)
-            if (openSessions > 0) {
-                i.putExtra(EXTRA_COUNT, openSessions)
-                runCatching { ctx.startForegroundService(i) }
-            } else {
+            if (openSessions <= 0) {
+                shownCount = -1
                 ctx.stopService(i)
+                return
             }
+            val svc = running?.get()
+            // A connection that drops or comes back only changes the wake lock: no new start
+            // request, which Android 12+ may refuse while the app is in the background.
+            if (svc != null && openSessions == shownCount) {
+                svc.applyWakeLock()
+                return
+            }
+            shownCount = openSessions
+            i.putExtra(EXTRA_COUNT, openSessions)
+            runCatching { ctx.startForegroundService(i) }
         }
     }
 }
