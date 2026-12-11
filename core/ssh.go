@@ -52,6 +52,10 @@ type ConnectOptions struct {
 	// connection, resolved by Android so its DNS settings (Private DNS) apply. Host is still
 	// what the host key is saved under. Comma separated.
 	DialAddrs string
+
+	// LegacyAlgorithms also offers SHA-1 key exchange, hmac-sha1 and ssh-rsa (SHA-1)
+	// signatures, for servers too old for the default list (algos.go).
+	LegacyAlgorithms bool
 }
 
 type Session struct {
@@ -79,6 +83,9 @@ func Connect(n *Node, o *ConnectOptions, v HostKeyVerifier, l SessionListener) (
 	}
 	signer, err := ssh.ParsePrivateKey(o.PrivateKey)
 	if err != nil {
+		return nil, fmt.Errorf("private key: %w", err)
+	}
+	if signer, err = restrictSigner(signer, o.LegacyAlgorithms); err != nil {
 		return nil, fmt.Errorf("private key: %w", err)
 	}
 	return openSession(n, o, []ssh.AuthMethod{ssh.PublicKeys(signer)}, v, l)
@@ -139,7 +146,7 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 	cfg := &ssh.ClientConfig{
 		User:              o.User,
 		Auth:              auth,
-		HostKeyAlgorithms: hostKeyAlgorithms(o.KnownKeyType),
+		HostKeyAlgorithms: hostKeyAlgorithms(o.KnownKeyType, o.LegacyAlgorithms),
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			if v == nil {
 				return errors.New("no host key verifier")
@@ -150,6 +157,7 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 			return nil
 		},
 	}
+	applyAlgorithms(cfg, o.LegacyAlgorithms)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -232,23 +240,26 @@ func openSession(n *Node, o *ConnectOptions, auth []ssh.AuthMethod, v HostKeyVer
 	return s, nil
 }
 
-// hostKeyAlgorithms puts the algorithms for the saved key type first and keeps the rest of
-// the default list (insecure ssh-rsa included, as before) after them. nil = library default.
-func hostKeyAlgorithms(known string) []string {
-	if known == "" {
-		return nil
+// hostKeyAlgorithms lists the host key algorithms to offer, with those for the saved key type
+// first. Strict: the secure list (strictHostKeyAlgos). Legacy: the library's full list,
+// insecure ssh-rsa included; with nothing saved it is the library default (nil).
+func hostKeyAlgorithms(known string, legacy bool) []string {
+	var all []string
+	if legacy {
+		if known == "" {
+			return nil
+		}
+		all = append(ssh.SupportedAlgorithms().HostKeys, ssh.InsecureAlgorithms().HostKeys...)
+	} else {
+		all = strictHostKeyAlgos()
 	}
-	all := append(ssh.SupportedAlgorithms().HostKeys, ssh.InsecureAlgorithms().HostKeys...)
 	var first, rest []string
 	for _, a := range all {
-		if keyTypeOfAlgo(a) == known {
+		if known != "" && keyTypeOfAlgo(a) == known {
 			first = append(first, a)
 		} else {
 			rest = append(rest, a)
 		}
-	}
-	if len(first) == 0 {
-		return nil
 	}
 	return append(first, rest...)
 }

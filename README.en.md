@@ -159,7 +159,8 @@ The UI and the terminal are native Kotlin code; networking and SSH are handled b
 | Server verification | The host key fingerprint is confirmed on first connection (TOFU), and if it changes the old and new fingerprints are shown side by side and replacing it takes two taps. |
 | App lock | Biometric authentication can be required when opening the app and when opening a new session. |
 | Screen protection | When turned on in settings, blocks screenshots, screen recording and the recent-apps preview. |
-| Backups | Exported files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
+| Algorithms | Key exchange prefers the post-quantum hybrid ML-KEM-768+X25519, with 256-bit ciphers (AES-256-GCM, ChaCha20-Poly1305) and SHA-2 MACs and signatures only. Old servers can be reached with the per-host "Legacy server compatibility" option. |
+| Backups | Exported files are encrypted with Argon2id (256 MiB) + AES-256-GCM. Saved host passwords are included; hardware keys are not. |
 | Update integrity | A downloaded APK is installed only if its signing certificate matches the installed app and its SHA-256 hash matches the release. |
 | Clipboard and links | Server→phone clipboard (OSC 52) is off by default. OSC 8 links show the real address and ask for confirmation. Copied text is marked sensitive, and a multi-line paste that would run right away asks first. |
 | Data collection | No analytics or telemetry. The only outbound request is the update check (GitHub API), which can be turned off in settings. |

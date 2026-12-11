@@ -197,12 +197,13 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 | Host passwords | `host_secrets/<host id>.pw`, encrypted with `SecretBox`; never in `hosts.json`. Deleted when the host switches to key login or is removed |
 | Hardware keys | EC P-256 in StrongBox (TEE if unavailable), non-exportable. Optionally biometric authentication on each use |
 | known_hosts | App-private storage. A changed key raises a warning and is replaced only on explicit user action |
-| Backup files | `PANOBAK2` format: PBKDF2-HMAC-SHA256 (600,000 iterations) → AES-256-GCM, with the magic value as AAD. Includes saved host passwords, excludes hardware keys |
+| Backup files | `PANOBAK3` format: Argon2id (3 passes, 256 MiB, parallelism 4, RFC 9106) → AES-256-GCM, with the magic value as AAD. Includes saved host passwords, excludes hardware keys. `PANOBAK2` and `PANOBAK1` (PBKDF2-HMAC-SHA256) files still import |
 
 ### 8.2 Security controls
 
 | Control | Details |
 |---|---|
+| SSH algorithms | Key exchange offers ML-KEM-768+X25519 (post-quantum hybrid) first, then Curve25519, ECDH and DH group16. Ciphers are AES-256-GCM, ChaCha20-Poly1305 and AES-256-CTR; MACs are HMAC-SHA2 only (ETM first). Host keys and RSA user key signatures use SHA-2 only. The per-host "Legacy server compatibility" option connects with the library's default lists instead (SHA-1 methods included). |
 | Update verification | An APK from GitHub releases is installed with `PackageInstaller` only after checking (1) a size limit, (2) its SHA-256 hash, (3) the package name and (4) that its signing certificate matches the installed app. Downloads and installs run one at a time, so a tap and an automatic update starting together never write the same file. |
 | Clipboard and links | Server→phone clipboard (OSC 52) is off by default. OSC 8 links show the real host instead of the link text and ask for confirmation. |
 | Notification replies | Handled only while the device is unlocked, and not sent if the choices on screen have changed. Multiple-choice menus get no notification buttons. |
@@ -228,7 +229,7 @@ The PTY column count follows from the screen width and the font size. Wide outpu
 
 | Layer | Tool | Scope |
 |---|---|---|
-| Go core | `go test` (in-process SSH server) | Connect, PTY, environment, window size, SFTP, streaming transfer, port forwarding, host key rejection, hardware key signing, keepalive tolerance and timeout |
+| Go core | `go test` (in-process SSH server) | Connect, PTY, environment, window size, SFTP, streaming transfer, port forwarding, host key rejection, hardware key signing, keepalive tolerance and timeout, algorithm negotiation (strict lists and legacy compatibility), Argon2id key derivation |
 | Kotlin unit | JUnit (`testDebugUnitTest`) | IME buffer and input core, Hangul automaton, key encoding, output detection, agent status, selection menu and working detection (captured real screens), work finished decisions, autocomplete, paste sanitizing, syntax highlighting, backup encryption, tmux script quoting, tmux search and window status without a locale (run against a private real tmux server when available), update single-flight |
 | Differential | JUnit + `tools/vt-reference` reference data | Terminal emulator (`VtDifferentialTest`), approval prompt and selection detection (`PanoTextDifferentialTest`), links and input context (`TermTextDifferentialTest`) |
 | Rendering | Robolectric (`TerminalViewRenderTest`) | Draws `TerminalView` with Android's graphics stack and checks the result, including choice detection on captured real Claude Code permission and question screens (with colors) |
