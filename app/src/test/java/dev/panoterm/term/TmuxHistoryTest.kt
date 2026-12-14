@@ -103,7 +103,7 @@ class TmuxHistoryTest {
     }
 
     private fun waitFor(what: String, ok: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15000
+        val end = System.currentTimeMillis() + 60000
         while (System.currentTimeMillis() < end) { if (ok()) return; Thread.sleep(100) }
         throw AssertionError("timed out: $what")
     }
@@ -126,7 +126,8 @@ class TmuxHistoryTest {
         return lines
     }
 
-    private val printer = "i=0; while [ \$i -lt 3500 ]; do i=\$((i+1)); printf 'L%04d \\033[3%dm한글 색\\033[0m %s\\n' \$i \$((i%7)) \"\$(printf '%*s' \$((i%90)) '' | tr ' ' x)\"; done; sleep 600\n"
+    // One awk process: a shell loop forking per line takes longer than the wait on a busy CI runner.
+    private val printer = "awk 'BEGIN { x = sprintf(\"%90s\", \"\"); gsub(/ /, \"x\", x); for (i = 1; i <= 3500; i++) printf \"L%04d \\033[3%dm한글 색\\033[0m %s\\n\", i, i % 7, substr(x, 1, i % 90) }'; sleep 600\n"
 
     @Test fun pagesAddUpToTheWholeHistory() {
         startServer(5000, printer)
