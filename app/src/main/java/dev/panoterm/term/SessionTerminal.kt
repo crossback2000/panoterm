@@ -27,6 +27,8 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
     }
 
     private var prompt: ApprovalPrompt? = null
+    /** Side-channel queries of the view (tmux history, copies), one at a time in order. */
+    private val quiet = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var selected = false
 
     private val callbacks = object : TerminalView.Callbacks {
@@ -46,6 +48,21 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
             ui?.onPrompt(prompt)
         }
         override fun onBusy(busy: Boolean) { session.agentBusy = busy }
+        override fun tmuxSession(): String? = session.tmuxName()
+        override fun runQuiet(command: String, timeoutMs: Int, done: (String?) -> Unit) {
+            quiet.execute {
+                val out = session.execQuiet(command, timeoutMs)
+                app.mainExecutor.execute { done(out) }
+            }
+        }
+        override fun onCopied(text: String) {
+            app.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(TermSession.sensitiveClip("terminal", text.trimEnd()))
+            android.widget.Toast.makeText(app, app.getString(dev.panoterm.R.string.copied), android.widget.Toast.LENGTH_SHORT).show()
+        }
+        override fun onCopyFailed() {
+            android.widget.Toast.makeText(app, app.getString(dev.panoterm.R.string.copy_handoff_failed), android.widget.Toast.LENGTH_LONG).show()
+        }
         override fun onSelection(active: Boolean, dragging: Boolean, rect: Rect?, kind: String, next: String) {
             selected = active
             ui?.onSelection(active, dragging, rect, kind, next)
@@ -75,6 +92,7 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
 
     init {
         session.attach { bytes -> app.mainExecutor.execute { view.write(bytes) } }
+        session.onTyped = { app.mainExecutor.execute { view.leaveHistory() } }
     }
 
     private fun create(): TerminalView {
@@ -89,6 +107,8 @@ class SessionTerminal(private val app: App, private val session: TermSession) {
     fun destroy() {
         ui = null
         session.detach()
+        session.onTyped = null
+        quiet.shutdown()
         view.destroy()
     }
 }

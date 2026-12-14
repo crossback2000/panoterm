@@ -282,7 +282,9 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
         if (e.col < 0 || e.col >= cols || e.row < 0 || e.row >= rows) return false
         if (e.button == MOUSE_WHEEL && e.action == MOUSE_MOVE) return false
         if (e.button == MOUSE_NONE && e.action != MOUSE_MOVE) return false
-        if (e.button != MOUSE_WHEEL && (e.action == MOUSE_LEFT || e.action == MOUSE_RIGHT)) return false
+        // Sideways wheel actions are for the wheel only (xterm.js CoreMouseAction.LEFT / RIGHT = 2 / 3,
+        // not the button numbers: comparing with those turned every button release away).
+        if (e.button != MOUSE_WHEEL && (e.action == MOUSE_WHEEL_LEFT || e.action == MOUSE_WHEEL_RIGHT)) return false
         e.col++
         e.row++
         if (e.action == MOUSE_MOVE && lastMouse?.same(e, mouseEncoding == "SGR_PIXELS") == true) return false
@@ -1406,6 +1408,8 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
         const val MOUSE_UP = 0
         const val MOUSE_DOWN = 1
         const val MOUSE_MOVE = 32
+        const val MOUSE_WHEEL_LEFT = 2
+        const val MOUSE_WHEEL_RIGHT = 3
 
         internal fun extractShouldJoin(v: Int) = v and 1 != 0
         internal fun extractWidth(v: Int) = (v shr 1) and 3

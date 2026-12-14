@@ -105,6 +105,7 @@
     <string name="ago_hour">%1$d시간 전</string>
     <string name="ago_day">%1$d일 전</string>
     <string name="copied">복사했습니다</string>
+    <string name="copy_handoff_failed">서버에서 복사한 내용을 받지 못했습니다. 다시 드래그하거나 설정에서 "서버에서 클립보드 복사"를 켜 주세요</string>
     <string name="file_binary">바이너리 파일이라 열 수 없어요</string>
     <string name="cant_open">열 수 없습니다</string>
     <string name="fb_refresh">⟳  새로고침</string>
