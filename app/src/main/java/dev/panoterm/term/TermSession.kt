@@ -251,6 +251,7 @@ class TermSession(
      */
     fun send(b: ByteArray) {
         if (b.isEmpty()) return
+        onTyped?.invoke()
         if (tmuxCopyMode && !copyModeExitSent && tmuxName() != null) {
             copyModeExitSent = true
             reply(if (b.size == 1 && b[0] == 0x1b.toByte()) byteArrayOf('q'.code.toByte()) else byteArrayOf('q'.code.toByte()) + b)
@@ -265,6 +266,9 @@ class TermSession(
         activity.onInput()
         writer.execute { runCatching { go?.write(b) } }
     }
+
+    /** Called on typed input (any thread): the terminal view leaves its history view. */
+    @Volatile var onTyped: (() -> Unit)? = null
 
     /** tmux copy mode is on screen (reported by the terminal view). Main thread. */
     var tmuxCopyMode = false

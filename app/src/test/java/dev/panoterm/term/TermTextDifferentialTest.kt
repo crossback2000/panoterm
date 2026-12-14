@@ -76,6 +76,7 @@ class TermTextDifferentialTest {
 
     private fun replay(case: JSONObject): Terminal {
         val term = Terminal(case.getInt("cols"), case.getInt("rows"), case.optInt("scrollback", 1000))
+        term.xtermCompat = true // the reference is xterm.js, not tmux's cluster sizes
         val steps = case.getJSONArray("steps")
         for (i in 0 until steps.length()) {
             val s = steps.getJSONObject(i)

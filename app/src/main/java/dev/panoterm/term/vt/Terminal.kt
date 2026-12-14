@@ -134,6 +134,21 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
 
     private var cachedBlankLine: BufferLine? = null
 
+    /**
+     * tmux 3.4 redrawing a scrolled row that begins with a wide character carried over from the
+     * row above sends "W BS EL1": it prints the character at column 0, steps back onto its right
+     * half and erases to the start of the line, which wipes the character it has just drawn
+     * while tmux still shows it. 1 = a wide character was just printed at column 0 (SGR may
+     * follow it), 2 = BS followed; any other output resets it, and EL1 is skipped only then.
+     */
+    private var tmuxWideRedraw = 0
+
+    /**
+     * Behave exactly as xterm.js 6.0.0 with its Unicode 11 provider: no tmux cluster sizes and no
+     * tmux redraw fix. Only for the tests that compare the emulator with xterm.js.
+     */
+    internal var xtermCompat = false
+
     init {
         resetBuffers()
     }
@@ -267,7 +282,9 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
         if (e.col < 0 || e.col >= cols || e.row < 0 || e.row >= rows) return false
         if (e.button == MOUSE_WHEEL && e.action == MOUSE_MOVE) return false
         if (e.button == MOUSE_NONE && e.action != MOUSE_MOVE) return false
-        if (e.button != MOUSE_WHEEL && (e.action == MOUSE_LEFT || e.action == MOUSE_RIGHT)) return false
+        // Sideways wheel actions are for the wheel only (xterm.js CoreMouseAction.LEFT / RIGHT = 2 / 3,
+        // not the button numbers: comparing with those turned every button release away).
+        if (e.button != MOUSE_WHEEL && (e.action == MOUSE_WHEEL_LEFT || e.action == MOUSE_WHEEL_RIGHT)) return false
         e.col++
         e.row++
         if (e.action == MOUSE_MOVE && lastMouse?.same(e, mouseEncoding == "SGR_PIXELS") == true) return false
@@ -320,6 +337,7 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
 
     override fun print(data: IntArray, start: Int, end: Int) {
         val b = buffer
+        val startX = b.x
         val cols = cols
         val wraparoundMode = wraparound
         val insert = insertMode
@@ -388,15 +406,21 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
         if (b.x < cols && end - start > 0 && bufferRow.getWidth(b.x) == 0 && bufferRow.hasContent(b.x) == 0) {
             bufferRow.setCellFromCodepoint(b.x, 0, 1, curAttr)
         }
+        tmuxWideRedraw = if (!xtermCompat && startX == 0 && b.x == 2 && bufferRow.getWidth(0) == 2) 1 else 0
         markDirty(b.y)
     }
 
     override fun execute(code: Int) {
+        val wideRedraw = tmuxWideRedraw
+        tmuxWideRedraw = 0
         when (code) {
             0x07 -> listener?.onBell()
             0x0A, 0x0B, 0x0C -> lineFeed()
             0x0D -> buffer.x = 0
-            0x08 -> backspace()
+            0x08 -> {
+                backspace()
+                if (wideRedraw == 1 && buffer.x == 1) tmuxWideRedraw = 2
+            }
             0x09 -> tab()
             0x0E -> setgLevel(1)
             0x0F -> setgLevel(0)
@@ -408,6 +432,8 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
 
     override fun csi(ident: Int, params: Params) {
         val p = params
+        val wideRedraw = tmuxWideRedraw
+        tmuxWideRedraw = 0
         when (ident) {
             '@'.code -> insertChars(p)
             (' '.code shl 8) or '@'.code -> scrollLeft(p)
@@ -423,7 +449,7 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
             'I'.code -> cursorForwardTab(p)
             'J'.code -> eraseInDisplay(p, false)
             ('?'.code shl 8) or 'J'.code -> eraseInDisplay(p, true)
-            'K'.code -> eraseInLine(p, false)
+            'K'.code -> if (!(wideRedraw == 2 && p0(p) == 1 && buffer.x == 1)) eraseInLine(p, false)
             ('?'.code shl 8) or 'K'.code -> eraseInLine(p, true)
             'L'.code -> insertLines(p)
             'M'.code -> deleteLines(p)
@@ -444,7 +470,10 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
             ('?'.code shl 8) or 'h'.code -> setModePrivate(p)
             'l'.code -> resetMode(p)
             ('?'.code shl 8) or 'l'.code -> resetModePrivate(p)
-            'm'.code -> charAttributes(p)
+            'm'.code -> {
+                charAttributes(p)
+                if (wideRedraw == 1) tmuxWideRedraw = 1
+            }
             'n'.code -> deviceStatus(p)
             ('?'.code shl 8) or 'n'.code -> if (p0(p) == 6) listener?.onData("\u001b[?${buffer.y + 1};${buffer.x + 1}R")
             ('!'.code shl 8) or 'p'.code -> softReset()
@@ -462,6 +491,7 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
     }
 
     override fun esc(ident: Int) {
+        tmuxWideRedraw = 0
         val fin = (ident and 0xFF).toChar()
         val inter = ident shr 8
         if (inter == 0) {
@@ -495,6 +525,7 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
 
     override fun oscWanted(id: Int) = id in OSC_IDS
     override fun osc(id: Int, data: String) {
+        tmuxWideRedraw = 0
         when (id) {
             0, 2 -> setTitle(data)
             1 -> {} // icon name: unused
@@ -511,7 +542,10 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
     }
 
     override fun dcsWanted(ident: Int) = ident == (('$'.code shl 8) or 'q'.code)
-    override fun dcs(ident: Int, params: Params, data: String) = requestStatusString(data)
+    override fun dcs(ident: Int, params: Params, data: String) {
+        tmuxWideRedraw = 0
+        requestStatusString(data)
+    }
 
     // =====================================================================================
     // InputHandler operations
@@ -1355,16 +1389,8 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
 
     // ---------- Unicode (UnicodeService + Unicode 11 provider) ----------
 
-    internal fun charProperties(codepoint: Int, preceding: Int): Int {
-        var width = wcwidth(codepoint)
-        var shouldJoin = width == 0 && preceding != 0
-        if (shouldJoin) {
-            val oldWidth = extractWidth(preceding)
-            if (oldWidth == 0) shouldJoin = false
-            else if (oldWidth > width) width = oldWidth
-        }
-        return ((width and 3) shl 1) or (if (shouldJoin) 1 else 0)
-    }
+    internal fun charProperties(codepoint: Int, preceding: Int): Int =
+        if (xtermCompat) xtermJoinProperties(codepoint, preceding) else joinProperties(codepoint, preceding)
 
     companion object {
         const val MINIMUM_COLS = 2
@@ -1382,9 +1408,51 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
         const val MOUSE_UP = 0
         const val MOUSE_DOWN = 1
         const val MOUSE_MOVE = 32
+        const val MOUSE_WHEEL_LEFT = 2
+        const val MOUSE_WHEEL_RIGHT = 3
 
         internal fun extractShouldJoin(v: Int) = v and 1 != 0
         internal fun extractWidth(v: Int) = (v shr 1) and 3
+
+        /** Join state: the cluster so far ended with a zero-width joiner (the next character joins it). */
+        private const val JOIN_AFTER_ZWJ = 1 shl 3
+        /** Join state: the cluster so far is one regional indicator (a second one makes it a flag). */
+        private const val JOIN_LONE_RI = 1 shl 4
+
+        private const val ZWJ = 0x200D
+        private const val VS16 = 0xFE0F
+        private fun isRegionalIndicator(c: Int) = c in 0x1F1E6..0x1F1FF
+        private fun isEmojiModifier(c: Int) = c in 0x1F3FB..0x1F3FF
+
+        /**
+         * Width and join of [codepoint] after a character whose join state is [preceding]
+         * (0 = nothing to join): bit 0 joins the preceding cell, bits 1-2 the cell width the
+         * cluster then takes, bits 3-4 [JOIN_AFTER_ZWJ] / [JOIN_LONE_RI].
+         *
+         * Grapheme clusters are sized as tmux sizes them, since tmux places every character
+         * after one by cursor position: a regional indicator is 2 cells and a pair of them one
+         * flag; VS16 (emoji presentation) makes the cluster 2 cells; an emoji modifier joins a
+         * 2-cell emoji (after anything else it stands alone); a zero-width joiner joins the next
+         * character. Other zero-width characters join the preceding one, as in xterm.js.
+         */
+        internal fun joinProperties(codepoint: Int, preceding: Int): Int {
+            val oldWidth = extractWidth(preceding)
+            val canJoin = preceding != 0 && oldWidth != 0
+            fun joined(width: Int, flags: Int = 0) = ((width and 3) shl 1) or 1 or flags
+            if (canJoin) {
+                when {
+                    preceding and JOIN_AFTER_ZWJ != 0 -> return joined(maxOf(oldWidth, wcwidth(codepoint)))
+                    codepoint == ZWJ -> return joined(oldWidth, JOIN_AFTER_ZWJ)
+                    codepoint == VS16 -> return joined(2)
+                    isEmojiModifier(codepoint) && oldWidth == 2 && preceding and JOIN_LONE_RI == 0 -> return joined(2)
+                    isRegionalIndicator(codepoint) && preceding and JOIN_LONE_RI != 0 -> return joined(2)
+                }
+            }
+            if (isRegionalIndicator(codepoint)) return (2 shl 1) or JOIN_LONE_RI
+            val width = wcwidth(codepoint)
+            if (width == 0 && canJoin) return joined(oldWidth)
+            return (width and 3) shl 1
+        }
 
         /** Cells the character takes: 0 (combining), 1 or 2 (wide). Unicode 11 tables, as xterm.js. */
         fun wcwidth(num: Int): Int {
@@ -1403,7 +1471,19 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
             return 1
         }
 
-        /** Width of a string in cells, as xterm's getStringCellWidth (combining marks join). */
+        /** xterm.js's Unicode 11 join: a zero-width character joins the preceding one, nothing else does. */
+        internal fun xtermJoinProperties(codepoint: Int, preceding: Int): Int {
+            var width = wcwidth(codepoint)
+            var shouldJoin = width == 0 && preceding != 0
+            if (shouldJoin) {
+                val oldWidth = extractWidth(preceding)
+                if (oldWidth == 0) shouldJoin = false
+                else if (oldWidth > width) width = oldWidth
+            }
+            return ((width and 3) shl 1) or (if (shouldJoin) 1 else 0)
+        }
+
+        /** Width of a string in cells, clusters sized as the terminal sizes them ([joinProperties]). */
         fun stringWidth(s: String): Int {
             var result = 0
             var preceding = 0
@@ -1411,23 +1491,13 @@ internal class Terminal(cols: Int = 80, rows: Int = 24, val scrollback: Int = 10
             while (i < s.length) {
                 val code = s.codePointAt(i)
                 i += Character.charCount(code)
-                val info = charPropsStatic(code, preceding)
+                val info = joinProperties(code, preceding)
                 var w = extractWidth(info)
                 if (extractShouldJoin(info)) w -= extractWidth(preceding)
                 result += w
                 preceding = info
             }
             return result
-        }
-
-        private fun charPropsStatic(codepoint: Int, preceding: Int): Int {
-            var width = wcwidth(codepoint)
-            var shouldJoin = width == 0 && preceding != 0
-            if (shouldJoin) {
-                val oldWidth = extractWidth(preceding)
-                if (oldWidth == 0) shouldJoin = false else if (oldWidth > width) width = oldWidth
-            }
-            return ((width and 3) shl 1) or (if (shouldJoin) 1 else 0)
         }
 
         /** XParseColor: "rgb:r/g/b" (1-4 hex digits each) or "#rgb" .. "#rrrrggggbbbb". 0xRRGGBB or null. */

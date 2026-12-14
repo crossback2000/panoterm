@@ -106,6 +106,7 @@
     <string name="ago_hour">%1$d h ago</string>
     <string name="ago_day">%1$d d ago</string>
     <string name="copied">Copied</string>
+    <string name="copy_handoff_failed">The copy did not come back from the server. Drag again, or turn on Settings → Clipboard copy from server</string>
     <string name="file_binary">Binary file, can\'t open it</string>
     <string name="cant_open">Can\'t open</string>
     <string name="fb_refresh">⟳  Refresh</string>

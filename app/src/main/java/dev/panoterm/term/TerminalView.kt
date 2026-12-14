@@ -86,15 +86,28 @@ class TerminalView(ctx: Context) : View(ctx) {
         fun onPasteMenu(x: Int, y: Int)
         /** tmux copy mode appeared on or left the screen ([tmuxCopyModeShown]). */
         fun onTmuxCopyMode(shown: Boolean) {}
+        /** The tmux session on screen, or null: without tmux there is no history view and no hand-over. */
+        fun tmuxSession(): String? = null
+        /** Runs [command] on the server over the side channel; [done] gets its output (null on failure) on the main thread. */
+        fun runQuiet(command: String, timeoutMs: Int, done: (String?) -> Unit) { done(null) }
+        /** A program the drag was handed to copied [text] (read from its tmux buffer). */
+        fun onCopied(text: String) {}
+        /** A drag was handed over but no copy came back. */
+        fun onCopyFailed() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
 
-    /** The emulator. Scrollback as the WebView terminal had it. */
-    internal val term = Terminal(80, 24, SCROLLBACK)
-    private val text = TermText(term)
+    /** The emulator fed with the program's output. Scrollback as the WebView terminal had it. */
+    internal val live = Terminal(80, 24, SCROLLBACK)
+    private val liveText = TermText(live)
+    /** The tmux pane's history while it is shown instead of [live] ([TmuxHistory]), else null. */
+    private var hist: History? = null
+    /** What is on screen, the history or [live]: drawing, scrolling and selection use it. */
+    internal val term: Terminal get() = hist?.term ?: live
+    private val text: TermText get() = hist?.text ?: liveText
     private var cb: Callbacks? = null
     private var ready = false
     private var destroyed = false
@@ -143,14 +156,14 @@ class TerminalView(ctx: Context) : View(ctx) {
         isSoundEffectsEnabled = false // performClick on a tap must not click
         isHapticFeedbackEnabled = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setBackgroundColor(0xFF000000.toInt() or term.theme.background)
+        setBackgroundColor(0xFF000000.toInt() or live.theme.background)
         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-        term.listener = object : Terminal.Listener {
+        live.listener = object : Terminal.Listener {
             override fun onData(data: String) { cb?.onTermData(data.toByteArray(Charsets.UTF_8)) }
             override fun onBinary(data: String) { cb?.onTermData(data.toByteArray(Charsets.ISO_8859_1)) }
             override fun onResize(cols: Int, rows: Int) {}
             override fun onScroll(ydisp: Int) { scrolled = true }
-            override fun onColors() { setBackgroundColor(0xFF000000.toInt() or term.theme.background) }
+            override fun onColors() { setBackgroundColor(0xFF000000.toInt() or live.theme.background) }
         }
         applyFont()
     }
@@ -166,7 +179,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     private fun becomeReady() {
         if (ready) return
         ready = true
-        cb?.onReady(term.cols, term.rows)
+        cb?.onReady(live.cols, live.rows)
         if (pending.isNotEmpty()) scheduleProcess()
     }
 
@@ -211,14 +224,14 @@ class TerminalView(ctx: Context) : View(ctx) {
         scheduled = false
         if (destroyed) return
         val deadline = SystemClock.uptimeMillis() + if (isAttachedToWindow) frameBudgetMs() else OFFSCREEN_BUDGET_MS
-        val ydispBefore = term.buffer.ydisp
-        val altBefore = term.isAltBuffer
+        val ydispBefore = live.buffer.ydisp
+        val altBefore = live.isAltBuffer
         var wrote = false
         while (pending.isNotEmpty()) {
             val chunk = pending.peekFirst()!!
             val n = min(PARSE_CHUNK, chunk.size - pendingOffset)
             try {
-                term.write(chunk, pendingOffset, n)
+                live.write(chunk, pendingOffset, n)
             } catch (e: Throwable) {
                 // Never let a parser bug take the app down: skip the chunk and carry on with the next bytes.
             }
@@ -232,15 +245,23 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     private fun afterWrite(ydispBefore: Int, altBefore: Boolean) {
-        val modes = (if (term.applicationCursorKeys) 1 else 0) or (if (term.bracketedPasteMode) 2 else 0)
+        val modes = (if (live.applicationCursorKeys) 1 else 0) or (if (live.bracketedPasteMode) 2 else 0)
         if (modes != lastModes) {
             lastModes = modes
-            cb?.onModes(term.applicationCursorKeys, term.bracketedPasteMode)
+            cb?.onModes(live.applicationCursorKeys, live.bracketedPasteMode)
         }
-        if (term.isAltBuffer != altBefore) clearSelectionInternal(report = true)
+        if (live.isAltBuffer != altBefore) { if (hist != null) leaveHistory() else clearSelectionInternal(report = true) }
         val copyMode = tmuxCopyModeShown()
         if (copyMode != lastCopyMode) { lastCopyMode = copyMode; cb?.onTmuxCopyMode(copyMode) }
-        if (term.buffer.ydisp != ydispBefore || scrolled) {
+        if (copyMode && hist != null) leaveHistory() // tmux's own copy mode (search) is on screen
+        if (hist != null) {
+            // The history view stays as it was fetched: new output shows when it is left.
+            scrolled = false
+            restartBlink()
+            scheduleAnalyze()
+            return
+        }
+        if (live.buffer.ydisp != ydispBefore || scrolled) {
             scrolled = false
             if (selection != null) checkSelectionMarkers()
             if (hasSelection()) reportSelection()
@@ -259,8 +280,8 @@ class TerminalView(ctx: Context) : View(ctx) {
      * in "[3/10]" from counting.
      */
     internal fun tmuxCopyModeShown(): Boolean {
-        if (!term.isAltBuffer) return false
-        val line = term.buffer.lines[term.buffer.ydisp] ?: return false
+        if (!live.isAltBuffer) return false
+        val line = live.buffer.lines[live.buffer.ydisp] ?: return false
         val cols = ArrayList<Int>()
         val m = TMUX_POSITION.find(line.translateToString(true, outColumns = cols)) ?: return false
         val col = cols[m.range.first]
@@ -272,11 +293,11 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var syncTimeoutPosted = false
     private val syncTimeout = Runnable {
         syncTimeoutPosted = false
-        if (term.synchronizedOutput) { term.synchronizedOutput = false; invalidate() }
+        if (live.synchronizedOutput) { live.synchronizedOutput = false; invalidate() }
     }
 
     private fun requestFrame() {
-        if (term.synchronizedOutput) {
+        if (live.synchronizedOutput && hist == null) {
             if (!syncTimeoutPosted) { syncTimeoutPosted = true; main.postDelayed(syncTimeout, SYNC_TIMEOUT_MS) }
             return
         }
@@ -306,9 +327,9 @@ class TerminalView(ctx: Context) : View(ctx) {
     private fun analyze() {
         analyzePending = false
         if (destroyed) return
-        val buf = term.buffer
-        val bottom = buf.ybase + term.rows
-        val view = text.logicalLines(bottom - term.rows, bottom)
+        val buf = live.buffer
+        val bottom = buf.ybase + live.rows
+        val view = liveText.logicalLines(bottom - live.rows, bottom)
         val p = PanoText.findPrompt(view)?.let { ApprovalPrompt(it.q, it.opts, it.multi) }
         if (!promptReported || p != lastPrompt) {
             promptReported = true
@@ -343,11 +364,12 @@ class TerminalView(ctx: Context) : View(ctx) {
         if (width <= 0 || height <= 0) return
         val cols = max(10, floor((width - padX * 2) / cellW).toInt())
         val rows = max(4, floor((height - padY * 2) / cellH).toInt())
-        if (cols != term.cols || rows != term.rows) {
+        if (cols != live.cols || rows != live.rows) {
+            leaveHistory()
             clearSelectionInternal(report = true)
-            term.resize(cols, rows)
+            live.resize(cols, rows)
             stopFling(); setOffset(0f)
-            if (ready) cb?.onResize(term.cols, term.rows)
+            if (ready) cb?.onResize(live.cols, live.rows)
         }
         if (!ready) becomeReady()
         scheduleAnalyze()
@@ -357,9 +379,10 @@ class TerminalView(ctx: Context) : View(ctx) {
     /** Dark or light colors (Settings → Theme); resets colors a program set. */
     fun setLightTheme(light: Boolean) {
         val s = if (light) dev.panoterm.term.vt.Theme.LIGHT else dev.panoterm.term.vt.Theme.DARK
-        if (term.theme.scheme === s) return
-        term.theme.use(s)
-        setBackgroundColor(0xFF000000.toInt() or term.theme.background)
+        if (live.theme.scheme === s) return
+        live.theme.use(s)
+        hist?.term?.theme?.use(s)
+        setBackgroundColor(0xFF000000.toInt() or live.theme.background)
         invalidate()
     }
 
@@ -677,6 +700,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     private fun drawCursor(c: Canvas, top: Float, left: Float) {
+        if (hist != null) return
         val buf = term.buffer
         if (term.isCursorHidden || composing.isNotEmpty()) return
         val vr = buf.ybase + buf.y - buf.ydisp
@@ -731,7 +755,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     fun setTermFocused(f: Boolean) {
         if (focusedTerm == f) return
         focusedTerm = f
-        term.setFocus(f)
+        live.setFocus(f)
         restartBlink()
         invalidate()
     }
@@ -746,7 +770,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     private fun drawComposition(c: Canvas, top: Float, left: Float) {
-        if (composing.isEmpty()) return
+        if (composing.isEmpty() || hist != null) return
         val buf = term.buffer
         val vr = buf.ybase + buf.y - buf.ydisp
         if (vr < 0 || vr >= term.rows) return
@@ -793,6 +817,12 @@ class TerminalView(ctx: Context) : View(ctx) {
             afterViewScroll()
             return
         }
+        if (touch && historyTakes(n)) return
+        wheel(n, touch)
+    }
+
+    /** The program's own scrolling: wheel events (see [scrollBy]). */
+    private fun wheel(n: Int, touch: Boolean) {
         if (!term.mouseEventsActive) return
         val alt = touch && tmuxCopyModeShown()
         repeat(min(abs(n), if (alt) 30 else 10)) {
@@ -838,6 +868,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         if (hasSelection()) reportSelection()
         scheduleAnalyze()
         invalidate()
+        if (hist != null) { leaveHistoryAtBottom(); fetchOlder() }
     }
 
     private var flingV = 0f
@@ -855,7 +886,7 @@ class TerminalView(ctx: Context) : View(ctx) {
             if (lines != 0) { scrollBy(lines); flingAcc -= lines * cellH }
             flingV *= 0.95f.pow(dt / 16f)
             if (abs(flingV) > dp(0.03f)) { setOffset(flingAcc); postOnAnimation(this) }
-            else { setOffset(0f); flinging = false }
+            else { setOffset(0f); flinging = false; leaveHistoryAtBottom() }
         }
     }
 
@@ -879,7 +910,7 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private var selection: Selection? = null
     // While a long-press drag extends the selection: a, b = anchor word cells (inclusive), p = pressed.
-    private class Drag(var a: PanoText.Cell, var b: PanoText.Cell, val p: PanoText.Cell, val input: Boolean)
+    private class Drag(var a: PanoText.Cell, var b: PanoText.Cell, var p: PanoText.Cell, val input: Boolean)
     private var sel: Drag? = null
     private class Smart(val p: PanoText.Cell?, val kind: String, val level: String, val text: String?)
     private var smart: Smart? = null
@@ -956,6 +987,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         smart = null
         if (report) reportSelection()
         invalidate()
+        leaveHistoryAtBottom()
     }
 
     /** The selection's first and last cell (inclusive), or null. */
@@ -1179,6 +1211,265 @@ class TerminalView(ctx: Context) : View(ctx) {
     }
 
     // =====================================================================================
+    // Beyond one screen in tmux: the pane's history, or the drag handed to the program
+    // =====================================================================================
+
+    /**
+     * The tmux pane's history shown in place of the live screen ([TmuxHistory]). [lines] are the
+     * captured lines (oldest first), reaching [depth] rows into tmux's history; [pad] blank rows
+     * stand for what is below the pane (the status line), so the bottom rows line up with the screen.
+     */
+    private class History(
+        val lines: List<String>, val depth: Int, val pad: Int, val exhausted: Boolean,
+        val term: Terminal, val text: TermText, var fetching: Boolean = false,
+    )
+
+    /** Pane state from the last query, and when it came ([SystemClock.uptimeMillis]). */
+    private var pane: TmuxHistory.Pane? = null
+    private var paneAt = 0L
+    private var paneQuery = false
+    private var histQuery = false
+    /** Lines the finger scrolled while the history was on its way (negative = older). */
+    private var pendingScroll = 0
+    /** The history was asked for by a selection reaching the top: it carries over. */
+    private var carrySelection = false
+
+    private fun paneFresh() = pane != null && SystemClock.uptimeMillis() - paneAt < PANE_FRESH_MS
+
+    private fun tmuxOnScreen(): String? =
+        if (live.isAltBuffer && !tmuxCopyModeShown()) cb?.tmuxSession() else null
+
+    /** Asks the pane's state ahead of a drag that may reach the edge. */
+    private fun probePane() {
+        if (hist != null || paneQuery || paneFresh()) return
+        val name = tmuxOnScreen() ?: return
+        paneQuery = true
+        cb?.runQuiet(TmuxHistory.command(name), QUERY_MS) { out ->
+            paneQuery = false
+            TmuxHistory.parse(out, captured = false)?.let { pane = it.pane; paneAt = SystemClock.uptimeMillis() }
+        }
+    }
+
+    /** A finger scroll of [n] lines on tmux's screen: true when it goes to the history view. */
+    private fun historyTakes(n: Int): Boolean {
+        if (hist != null) return false
+        if (histQuery) { pendingScroll += n; return true }
+        if (n > 0) return false
+        val p = pane
+        if (p != null && paneFresh() && !p.historyView) return false
+        if (tmuxOnScreen() == null) return false
+        pendingScroll = n
+        fetchHistory(carry = false)
+        return true
+    }
+
+    private fun fetchHistory(carry: Boolean) {
+        val name = tmuxOnScreen() ?: return
+        histQuery = true
+        carrySelection = carry
+        cb?.runQuiet(TmuxHistory.command(name, -TmuxHistory.PAGE), HISTORY_MS) { out -> historyCame(TmuxHistory.parse(out, captured = true)) }
+    }
+
+    private fun historyCame(cap: TmuxHistory.Capture?) {
+        histQuery = false
+        val scroll = pendingScroll; pendingScroll = 0
+        val carry = carrySelection; carrySelection = false
+        if (destroyed) return
+        if (cap != null) { pane = cap.pane; paneAt = SystemClock.uptimeMillis() }
+        val dragging = sel != null || handleDrag != null
+        val lines = cap?.lines
+        if (cap != null && lines != null && cap.pane.historyView && hist == null && live.isAltBuffer &&
+            (scroll < 0 || (carry && dragging))) {
+            enterHistory(cap.pane, lines, scroll, carry)
+        } else if (carry && dragging && cap != null && cap.pane.handsOver) {
+            startHandoff()
+        } else if (scroll != 0 && hist == null) {
+            wheel(scroll, touch = true)
+        }
+    }
+
+    private fun buildHistory(lines: List<String>, pad: Int): Terminal {
+        val t = Terminal(live.cols, live.rows, HISTORY_SCROLLBACK)
+        t.theme.use(live.theme.scheme)
+        val sb = StringBuilder()
+        for ((i, l) in lines.withIndex()) { if (i > 0) sb.append("\r\n"); sb.append(l) }
+        repeat(pad) { sb.append("\r\n") }
+        t.write(sb.toString())
+        return t
+    }
+
+    private fun enterHistory(p: TmuxHistory.Pane, lines: List<String>, scroll: Int, carry: Boolean) {
+        val pad = max(0, live.rows - p.top - p.height)
+        val t = buildHistory(lines, pad)
+        val h = History(lines, min(TmuxHistory.PAGE, p.historySize), pad, p.historySize <= TmuxHistory.PAGE, t, TermText(t))
+        stopFling(); offsetPx = 0f
+        // The screen's rows are the history's last rows: a selection on them carries over
+        // when the pane spans the whole width (a split pane is re-wrapped to the full width).
+        switchTo(h, if (carry && p.width == live.cols && p.left == 0) t.buffer.ybase else null)
+        if (scroll != 0) t.scrollLines(scroll)
+        if (carry) t.scrollLines(-1)
+        afterViewScroll()
+    }
+
+    /**
+     * Shows [h] (null: the live screen), moving the selection and a drag in progress [delta]
+     * rows down, or dropping them when [delta] is null.
+     */
+    private fun switchTo(h: History?, delta: Int?) {
+        val pos = selPos()
+        val all = selection?.all == true
+        disposeSelectionMarkers()
+        selection = null
+        hist = h
+        nextCacheKey = ""
+        if (pos != null && delta != null) {
+            fun mv(c: PanoText.Cell) = PanoText.Cell(c.row + delta, c.col)
+            selection = if (all) Selection(0, null, term.cols, null, all = true)
+            else Selection(pos[0], newMarker(pos[1] + delta), pos[2], newMarker(pos[3] + delta), sAbs = pos[1] + delta, eAbs = pos[3] + delta)
+            sel?.let { it.a = mv(it.a); it.b = mv(it.b); it.p = mv(it.p) }
+            handleDrag?.let { it.fixed = mv(it.fixed) }
+            smart = smart?.let { Smart(it.p?.let(::mv), it.kind, it.level, it.text) }
+        } else {
+            smart = null
+            if (sel != null || handleDrag != null) {
+                sel = null; handleDrag = null
+                main.removeCallbacks(edgeTimer)
+                endMagnify()
+            }
+        }
+        reportSelection()
+        invalidate()
+    }
+
+    /** Back to the live screen (typing, a resize, tmux leaving the screen). */
+    fun leaveHistory() {
+        if (hist == null) return
+        stopFling()
+        offsetPx = 0f
+        switchTo(null, null)
+        afterViewScroll()
+    }
+
+    /** Leaves the history once it is scrolled back to the bottom with nothing selected. */
+    private fun leaveHistoryAtBottom() {
+        val h = hist ?: return
+        val b = h.term.buffer
+        if (b.ydisp < b.ybase || offsetPx < 0f || selection != null || sel != null || handleDrag != null) return
+        if (pan != null || flinging) return
+        leaveHistory()
+    }
+
+    /** Fetches the next older page once the view nears the top of what it has. */
+    private fun fetchOlder() {
+        val h = hist ?: return
+        if (h.exhausted || h.fetching || h.term.buffer.ydisp > term.rows * 2) return
+        val name = cb?.tmuxSession() ?: return
+        h.fetching = true
+        val start = -(h.depth + TmuxHistory.PAGE)
+        val end = -h.depth + TmuxHistory.OVERLAP - 1
+        cb?.runQuiet(TmuxHistory.command(name, start, end), HISTORY_MS) { out -> olderCame(h, TmuxHistory.parse(out, captured = true)) }
+    }
+
+    private fun olderCame(h: History, cap: TmuxHistory.Capture?) {
+        h.fetching = false
+        if (hist !== h || destroyed) return
+        val page = cap?.lines ?: return // failed: the next scroll near the top asks again
+        val merged = TmuxHistory.mergeOlder(h.lines, page)
+        if (merged == null) {
+            hist = History(h.lines, h.depth, h.pad, true, h.term, h.text)
+            return
+        }
+        val depth = h.depth + TmuxHistory.PAGE
+        val t = buildHistory(merged, h.pad)
+        val nh = History(merged, depth, h.pad, depth >= cap.pane.historySize || merged.size >= TmuxHistory.MAX_LINES, t, TermText(t))
+        // Rows keep their distance from the bottom: everything moves down by the rows added on top.
+        val fromBottom = h.term.buffer.ybase - h.term.buffer.ydisp
+        val delta = t.buffer.ybase - h.term.buffer.ybase
+        switchTo(nh, delta)
+        t.scrollToLine(max(0, t.buffer.ybase - fromBottom))
+        afterViewScroll()
+    }
+
+    /**
+     * A drag reached the top ([dir] -1) or bottom (1) of tmux's screen: the history view takes
+     * over for a pane that has one, a program that takes the mouse gets the drag.
+     */
+    private fun liveEdge(dir: Int) {
+        if (hist != null || handoff != null || tmuxOnScreen() == null) return
+        val p = pane
+        if (p != null && paneFresh()) {
+            if (p.handsOver) { startHandoff(); return }
+            if (dir < 0 && p.historyView && !histQuery) fetchHistory(carry = true)
+            return
+        }
+        if (dir < 0) { if (!histQuery) fetchHistory(carry = true) } else probePane()
+    }
+
+    // ---------- the drag handed to the program (Claude Code fullscreen) ----------
+
+    /** [before]: the newest tmux buffer when the drag was handed over. */
+    private class Handoff(val before: String, var col: Int, var vr: Int)
+    private var handoff: Handoff? = null
+
+    /** The cell under the finger of the drag in progress, and the selection's other end. */
+    private fun dragEnds(): Pair<PanoText.Cell, PanoText.Cell>? {
+        handleDrag?.let { d ->
+            val (col, row, _) = cellAt(d.x - d.dx, d.y - d.dy)
+            return PanoText.Cell(row, col) to d.fixed
+        }
+        val d = sel ?: return null
+        val (col, row, _) = cellAt(lastX, lastY)
+        val f = PanoText.Cell(row, col)
+        return f to (if (before(f, d.a)) d.b else d.a)
+    }
+
+    /**
+     * The program draws its own screen and keeps the rest of the text: it gets a press at the
+     * selection's fixed end and the finger's moves, scrolls and selects by itself, and copies
+     * on release (Claude Code: into a tmux buffer). Its selection includes both end cells, as
+     * the native one does.
+     */
+    private fun startHandoff() {
+        val p = pane ?: return
+        val (finger, fixed) = dragEnds() ?: return
+        val vy = live.buffer.ydisp
+        val fr = (finger.row - vy).coerceIn(0, live.rows - 1)
+        val xr = (fixed.row - vy).coerceIn(0, live.rows - 1)
+        if (!live.mouse(Terminal.MouseEvent(fixed.col, xr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_DOWN))) return
+        live.mouse(Terminal.MouseEvent(finger.col, fr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_MOVE))
+        handoff = Handoff(p.topBuffer, finger.col, fr)
+        // The program shows its own selection from here on.
+        sel = null; handleDrag = null; pan = null
+        main.removeCallbacks(edgeTimer)
+        disposeSelectionMarkers()
+        selection = null; smart = null
+        reportSelection()
+        caretVisible = false
+        invalidate()
+        cb?.onSelectStart()
+    }
+
+    private fun moveHandoff(x: Float, y: Float) {
+        val h = handoff ?: return
+        val (col, _, vr) = cellAt(x, y)
+        showMagnifier(x, y)
+        if (col == h.col && vr == h.vr) return
+        h.col = col; h.vr = vr
+        live.mouse(Terminal.MouseEvent(col, vr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_MOVE))
+    }
+
+    private fun finishHandoff() {
+        val h = handoff ?: return
+        handoff = null
+        live.mouse(Terminal.MouseEvent(h.col, h.vr, 0, 0, Terminal.MOUSE_LEFT, Terminal.MOUSE_UP))
+        endMagnify()
+        cb?.runQuiet(TmuxHistory.newBufferCommand(h.before), COPY_WAIT_MS) { out ->
+            val t = TmuxHistory.parseNewBuffer(out)
+            if (t != null) cb?.onCopied(t) else cb?.onCopyFailed()
+        }
+    }
+
+    // =====================================================================================
     // Touch: kinetic scroll, pinch zoom, long-press selection, handles, taps
     // =====================================================================================
 
@@ -1187,7 +1478,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var pan: Pan? = null
     private class Pinch(val d: Float, val fs: Int, var s: Float, val cx0: Float, var cx: Float)
     private var pinch: Pinch? = null
-    private class HandleDrag(val fixed: PanoText.Cell, val dx: Float, val dy: Float, var x: Float, var y: Float, val x0: Float, var timerOn: Boolean = false, var t0: Long = 0)
+    private class HandleDrag(var fixed: PanoText.Cell, val dx: Float, val dy: Float, var x: Float, var y: Float, val x0: Float, var timerOn: Boolean = false, var t0: Long = 0)
     private var handleDrag: HandleDrag? = null
     private var pressX = 0f
     private var pressY = 0f
@@ -1195,8 +1486,18 @@ class TerminalView(ctx: Context) : View(ctx) {
     private var downX = 0f
     private var downY = 0f
     private var multiTouch = false
+    /** Where the finger last was (for handing a drag over). */
+    private var lastX = 0f
+    private var lastY = 0f
     private var pressPending = false
     private val longPress = Runnable { pressPending = false; beginSelect() }
+
+    /** View coordinates of the middle of cell ([col], screen row [vr]) (tests). */
+    internal fun cellCenter(col: Int, vr: Int): Pair<Float, Float> =
+        screenLeft() + (col + 0.5f) * cellW to screenTop() - offsetPx + (vr + 0.5f) * cellH
+
+    /** The history view is on screen (tests). */
+    internal val historyShown get() = hist != null
 
     private fun cellAt(x: Float, y: Float): Triple<Int, Int, Int> {
         val col = max(0, min(term.cols - 1, floor((x - screenLeft()) / cellW).toInt()))
@@ -1207,6 +1508,7 @@ class TerminalView(ctx: Context) : View(ctx) {
     private fun beginSelect() {
         if (pan?.dir?.let { it != ' ' } == true) return
         stopFling(); setOffset(0f)
+        probePane()
         val (col, row, _) = cellAt(pressX, pressY)
         val p = PanoText.Cell(row, col)
         val box = inputBoxAt(row)
@@ -1243,8 +1545,13 @@ class TerminalView(ctx: Context) : View(ctx) {
             sel = d
         }
         smart = Smart(smart?.p ?: p, "", "custom", null)
-        if (vr == 0) { term.scrollLines(-1); afterViewScroll() }
-        else if (vr == term.rows - 1) { term.scrollLines(1); afterViewScroll() }
+        val edge = if (vr == 0) -1 else if (vr == term.rows - 1) 1 else 0
+        if (edge != 0) {
+            if (hist == null && live.isAltBuffer) {
+                liveEdge(edge)
+                if (sel == null) return // handed over
+            } else { term.scrollLines(edge); afterViewScroll() }
+        }
         when {
             before(p, d.a) -> selectRange(p, d.b)
             before(d.b, p) -> selectRange(d.a, p)
@@ -1272,14 +1579,14 @@ class TerminalView(ctx: Context) : View(ctx) {
     /** -1 / 1 while a handle is dragged against the top / bottom edge (scrolls the scrollback), else 0. */
     private fun edgeDir(d: HandleDrag): Int {
         val bottom = min(screenTop() + term.rows * cellH, (height - bottomInset).toFloat())
-        return if (term.isAltBuffer) 0 else if (d.y - d.dy < screenTop() + cellH / 2) -1 else if (d.y > bottom - max(cellH, dp(28f))) 1 else 0
+        return if (d.y - d.dy < screenTop() + cellH / 2) -1 else if (d.y > bottom - max(cellH, dp(28f))) 1 else 0
     }
 
     private val edgeTimer = object : Runnable {
         override fun run() {
             val d = handleDrag ?: return
             val v = edgeDir(d)
-            if (v == 0) { d.timerOn = false; return }
+            if (v == 0 || term.isAltBuffer) { d.timerOn = false; return }
             val n = if (SystemClock.uptimeMillis() - d.t0 > 1500) 3 else 1
             term.scrollLines(v * n); afterViewScroll()
             dragHandle()
@@ -1289,6 +1596,11 @@ class TerminalView(ctx: Context) : View(ctx) {
 
     private fun handleEdgeScroll() {
         val d = handleDrag ?: return
+        if (term.isAltBuffer) {
+            val dir = edgeDir(d)
+            if (dir != 0 && hist == null) liveEdge(dir)
+            return
+        }
         if (edgeDir(d) == 0) { main.removeCallbacks(edgeTimer); d.timerOn = false; return }
         if (d.timerOn) return
         d.timerOn = true
@@ -1308,6 +1620,7 @@ class TerminalView(ctx: Context) : View(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; downT = e.eventTime; multiTouch = false
+                lastX = x; lastY = y
                 // A selection handle?
                 val h = if (hasSelection() && sel == null) handleAt(x, y) else null
                 if (h != null) {
@@ -1324,6 +1637,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                         smart = Smart(smart?.p ?: m, "", "custom", null)
                         reportSelection()
                         magnifyAt(m, !h.start)
+                        probePane()
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -1349,6 +1663,8 @@ class TerminalView(ctx: Context) : View(ctx) {
                 }
             }
             MotionEvent.ACTION_MOVE -> {
+                lastX = x; lastY = y
+                if (handoff != null) { moveHandoff(x, y); return true }
                 handleDrag?.let { d ->
                     d.x = x; d.y = y
                     dragHandle()
@@ -1404,17 +1720,20 @@ class TerminalView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 main.removeCallbacks(longPress)
                 val cancel = e.actionMasked == MotionEvent.ACTION_CANCEL
+                if (handoff != null) { finishHandoff(); return true }
                 handleDrag?.let {
                     main.removeCallbacks(edgeTimer)
                     handleDrag = null
                     endMagnify()
                     reportSelection()
+                    leaveHistoryAtBottom()
                     return true
                 }
                 if (sel != null) {
                     sel = null; pan = null
                     endMagnify()
                     reportSelection()
+                    leaveHistoryAtBottom()
                     return true
                 }
                 if (pinch != null) { pinch = null; invalidate(); return true }
@@ -1430,7 +1749,7 @@ class TerminalView(ctx: Context) : View(ctx) {
                             if (abs(v) > dp(0.3f)) { startFling(v, pn.acc); flung = true }
                         }
                     }
-                    if (!flung) setOffset(0f)
+                    if (!flung) { setOffset(0f); leaveHistoryAtBottom() }
                 }
                 if (!cancel && !multiTouch && abs(x - downX) < slop && abs(y - downY) < slop && e.eventTime - downT < 300) {
                     onTapAt(x, y)
@@ -1633,6 +1952,14 @@ class TerminalView(ctx: Context) : View(ctx) {
         private const val OFFSCREEN_BUDGET_MS = 12L
         private const val PARSE_CHUNK = 16384
         private const val EDGE_DP = 28f
+        /** A pane state this recent decides without asking again. */
+        private const val PANE_FRESH_MS = 5000L
+        private const val QUERY_MS = 4000
+        private const val HISTORY_MS = 10000
+        /** Waiting for the copy of a handed-over drag (the program copies on release). */
+        private const val COPY_WAIT_MS = 5000
+        /** Rows the history view keeps (each about 12 bytes a column). */
+        private const val HISTORY_SCROLLBACK = 20000
         private const val HANDLE_COLOR = 0xFFD0BCFF.toInt()
         private val LEVELS = listOf("word", "sentence", "paragraph", "block", "all")
         /** Attributes a run of text drawn in one call must share (font, decorations). */
