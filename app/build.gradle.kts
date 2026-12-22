@@ -122,9 +122,9 @@ dependencies {
     // Rounded icon set for bars and menus; R8 keeps only the icons used.
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.fragment:fragment-ktx:1.9.1")
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("androidx.biometric:biometric:1.4.0")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
@@ -134,5 +134,5 @@ dependencies {
     // Renders TerminalView with Android's real graphics stack on the JVM (TerminalViewRenderTest).
     testImplementation("org.robolectric:robolectric:4.18.1")
     // Independent Argon2id for BackupCryptoTest (cross-checks the Go core's derivation).
-    testImplementation("org.bouncycastle:bcprov-jdk18on:1.86")
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
 }
